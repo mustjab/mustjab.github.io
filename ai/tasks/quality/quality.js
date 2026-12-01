@@ -161,11 +161,88 @@
     {
       id: 'proofreader:grammar-subject-verb',
       task: 'proofreader',
-      options: {},
+      options: { expectedInputLanguages: ['en'] },
       input: `The list of required dependencies are missing from the configuration file.`,
       check(out) {
         const pass = /dependencies/i.test(out) && /configuration/i.test(out);
         return { pass, detail: `Output: ${out}` };
+      },
+    },
+    {
+      id: 'proofreader:lang-de',
+      task: 'proofreader',
+      options: { expectedInputLanguages: ['de'] },
+      input: `Wir freuen uns bekannt zu geben, das die neue Bibliothek am Samstag ein grosser Erfolg wahr.`,
+      check(out) {
+        const stayedGerman = /\bBibliothek\b/i.test(out) && !/\blibrary\b/i.test(out);
+        const fixed = /\bdass\b/i.test(out) || /\bwar\b/i.test(out) || /großer/i.test(out);
+        return { pass: stayedGerman && fixed, detail: stayedGerman ? `Corrected in German: ${out}` : `Translated instead of proofreading in German: ${out}` };
+      },
+    },
+    {
+      id: 'proofreader:lang-es',
+      task: 'proofreader',
+      options: { expectedInputLanguages: ['es'] },
+      input: `Estamos muy contentos de anunciar que el equipo a logrado reducir la latencia gracias a la nueva memoria cache.`,
+      check(out) {
+        const stayedSpanish = /\bequipo\b/i.test(out) && !/\bteam\b/i.test(out);
+        const fixed = /\bha logrado\b/i.test(out) || /caché/i.test(out);
+        return { pass: stayedSpanish && fixed, detail: stayedSpanish ? `Corrected in Spanish: ${out}` : `Translated instead of proofreading in Spanish: ${out}` };
+      },
+    },
+    {
+      id: 'proofreader:lang-fr',
+      task: 'proofreader',
+      options: { expectedInputLanguages: ['fr'] },
+      input: `Nous somme ravis d'annoncer que la bibliothèque du quartier a accueilli beaucoup de visiteur ce samedi matin.`,
+      check(out) {
+        const stayedFrench = /bibliothèque/i.test(out) && !/\blibrary\b/i.test(out);
+        const fixed = /\bsommes\b/i.test(out) || /\bvisiteurs\b/i.test(out);
+        return { pass: stayedFrench && fixed, detail: stayedFrench ? `Corrected in French: ${out}` : `Translated instead of proofreading in French: ${out}` };
+      },
+    },
+    {
+      id: 'proofreader:lang-it',
+      task: 'proofreader',
+      options: { expectedInputLanguages: ['it'] },
+      input: `Siamo lieti di annunciare che il nostro gruppo a raggiunto un risultato straordinario grazie ha questo nuovo sistema.`,
+      check(out) {
+        const stayedItalian = /\bgruppo\b|\bsistema\b/i.test(out) && !/\bour group\b/i.test(out);
+        const fixed = /\bha raggiunto\b/i.test(out) || /\bgrazie a\b/i.test(out);
+        return { pass: stayedItalian && fixed, detail: stayedItalian ? `Corrected in Italian: ${out}` : `Translated instead of proofreading in Italian: ${out}` };
+      },
+    },
+    {
+      id: 'proofreader:lang-pt',
+      task: 'proofreader',
+      options: { expectedInputLanguages: ['pt'] },
+      input: `Estamos muito felizes em anunciar que a equipe consiguio reduzir o tempo de resposta por causa do novo sistema.`,
+      check(out) {
+        const stayedPortuguese = /\bequipe\b|\bsistema\b/i.test(out) && !/\bteam\b/i.test(out);
+        const fixed = /\bconseguiu\b/i.test(out);
+        return { pass: stayedPortuguese && fixed, detail: stayedPortuguese ? `Corrected in Portuguese: ${out}` : `Translated instead of proofreading in Portuguese: ${out}` };
+      },
+    },
+    {
+      id: 'proofreader:lang-ja',
+      task: 'proofreader',
+      options: { expectedInputLanguages: ['ja'] },
+      input: `昨日の会議で新しい計画を議論し、来週からテストを開始する予定でず。`,
+      check(out) {
+        const stayedJapanese = /会議|計画|テスト/.test(out);
+        const fixed = /です/.test(out) && !/でず/.test(out);
+        return { pass: stayedJapanese && fixed, detail: stayedJapanese ? `Corrected in Japanese: ${out}` : `Unexpected language shift: ${out}` };
+      },
+    },
+    {
+      id: 'proofreader:lang-zh',
+      task: 'proofreader',
+      options: { expectedInputLanguages: ['zh'] },
+      input: `我们很高兴地宣布，由于采用了新的缓存技术，系统的响应时间己经缩短了百分之三十五。`,
+      check(out) {
+        const stayedChinese = /系统|缓存|响应/.test(out);
+        const fixed = /已经/.test(out) && !/己经/.test(out);
+        return { pass: stayedChinese && fixed, detail: stayedChinese ? `Corrected in Chinese: ${out}` : `Unexpected language shift: ${out}` };
       },
     },
   ];
@@ -191,7 +268,20 @@
     const langDefaults = spec.task === 'proofreader'
       ? { expectedInputLanguages: ['en'] }
       : { outputLanguage: 'en', expectedInputLanguages: ['en'] };
-    const inst = await api.create({ ...langDefaults, ...(spec.options || {}) });
+    const createOpts = { ...langDefaults, ...(spec.options || {}) };
+    if (typeof api.availability === 'function') {
+      const avail = await api.availability(createOpts);
+      if (avail === 'unavailable' || avail === 'no') {
+        const langs = (createOpts.expectedInputLanguages || []).join(', ');
+        return {
+          ...spec,
+          output: `Unavailable (${avail}) for language [${langs}]`,
+          pass: false,
+          detail: `Language [${langs}] unavailable in this browser build (multilingual Proofreader requires Edge 160.0.4438.0+)`,
+        };
+      }
+    }
+    const inst = await api.create(createOpts);
     let out = '';
     try {
       if (spec.task === 'proofreader') {

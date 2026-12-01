@@ -4,12 +4,106 @@
 
   const WEBPAGE_SUMMARIZE_PREFIX = 'Summarize content of this webpage to main points:\n\n';
 
+  const PROOFREADER_LANGUAGES = [
+    { code: 'en', label: 'English (en)' },
+    { code: 'de', label: 'Deutsch (de)' },
+    { code: 'es', label: 'Español (es)' },
+    { code: 'fr', label: 'Français (fr)' },
+    { code: 'it', label: 'Italiano (it)' },
+    { code: 'pt', label: 'Português (pt)' },
+    { code: 'ja', label: '日本語 (ja)' },
+    { code: 'zh', label: '中文 (zh)' },
+    { code: 'auto', label: 'Auto-detect (LID)' },
+  ];
+
+  const PROOFREADER_SAMPLES = {
+    en: `We are thrilled to anounce that the neighborhood library has acheived a 35% increase in weekend visitors becuase of the new Saturday storytime program.`,
+    de: `Wir freuen uns bekannt zu geben, das die neue Bibliothek am Samstag viele Besucher empfangen hat und ein grosser Erfolg wahr.`,
+    es: `Estamos muy contentos de anunciar que el equipo a logrado reducir la latencia un 35% gracias a la nueva memoria cache.`,
+    fr: `Nous somme ravis d'annoncer que la bibliothèque du quartier a accueilli beaucoup de visiteur ce samedi matin.`,
+    it: `Siamo lieti di annunciare che il nostro gruppo a raggiunto un risultato straordinario grazie ha questo nuovo sistema.`,
+    pt: `Estamos muito felizes em anunciar que a equipe consiguio reduzir o tempo de resposta por causa do novo sistema.`,
+    ja: `昨日の会議で新しい計画を議論し、来週からテストを開始する予定でず。`,
+    zh: `我们很高兴地宣布，由于采用了新的缓存技术，系统的响应时间己经缩短了百分之三十五。`,
+  };
+
   const SAMPLE_INPUTS = {
     summarizer: `Scientists aboard the autonomous research vessel Nautilus mapped 4,200 square kilometers of hydrothermal vents along the Mid-Atlantic Ridge this week, discovering three bioluminescent shrimp species that thrive at 380°C without sunlight.\n\nUsing compact onboard sensors, the expedition compressed 18 terabytes of raw bathymetry into 12-kilobyte daily telemetry bursts over satellite links while keeping raw field logs stored aboard the ship.`,
     writer: `Write a friendly weekend newsletter note inviting neighborhood readers to a Saturday rooftop stargazing night with hot cider and telescopes.`,
     rewriter: `Hey everyone, the trail shuttle is running 15 mins late cuz the main gate was blocked by a delivery truck. Grab a coffee at the visitor center and we'll roll out at 9:15 AM!`,
-    proofreader: `We are thrilled to anounce that the neighborhood library has acheived a 35% increase in weekend visitors becuase of the new Saturday storytime program.`,
+    proofreader: PROOFREADER_SAMPLES.en,
   };
+
+  const ALL_PRESET_INPUTS = new Set([
+    ...Object.values(SAMPLE_INPUTS),
+    ...Object.values(PROOFREADER_SAMPLES),
+  ]);
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function getInitialProofreaderLangFromUrl() {
+    const params = new URLSearchParams(window.location.search || '');
+    const lang = (params.get('lang') || '').toLowerCase();
+    return PROOFREADER_LANGUAGES.some(l => l.code === lang) ? lang : 'en';
+  }
+
+  async function detectInputLanguage(text) {
+    const lid = window.LanguageDetector || window.ai?.languageDetector || null;
+    if (!lid || typeof lid.create !== 'function') return 'en';
+    let detector = null;
+    try {
+      detector = await lid.create();
+      const results = await detector.detect(text);
+      const raw = results?.[0]?.detectedLanguage || results?.[0]?.language || '';
+      const base = raw.split('-')[0].toLowerCase();
+      if (PROOFREADER_SAMPLES[base]) return base;
+    } catch (_) {
+      // Fall back to English if LanguageDetector is unavailable.
+    } finally {
+      if (detector && typeof detector.destroy === 'function') detector.destroy();
+    }
+    return 'en';
+  }
+
+  function renderProofreaderCorrections(input, res, langUsed) {
+    const panel = document.getElementById('proofCorrectionsPanel');
+    if (!panel) return;
+    const corrections = Array.isArray(res?.corrections) ? res.corrections : null;
+    if (!corrections) {
+      panel.style.display = 'none';
+      panel.innerHTML = '';
+      return;
+    }
+    panel.style.display = 'block';
+    const langBadge = langUsed ? ` · <code>${escapeHtml(langUsed)}</code>` : '';
+    if (corrections.length === 0) {
+      panel.innerHTML = `<div style="font-size: 0.82rem; color: var(--text-muted);"><strong>Corrections (0)${langBadge}:</strong> Input text had no detected errors.</div>`;
+      return;
+    }
+    const itemsHtml = corrections
+      .map(c => {
+        const start = Number.isInteger(c.startIndex) ? c.startIndex : null;
+        const end = Number.isInteger(c.endIndex) ? c.endIndex : null;
+        const original = start !== null && end !== null ? input.slice(start, end) : '';
+        const replacement = c.correction ?? '';
+        const spanInfo = start !== null && end !== null ? ` <span style="color: var(--text-muted);">[${start}..${end}]</span>` : '';
+        const typeBadge = c.type ? ` <span class="badge">${escapeHtml(c.type)}</span>` : '';
+        return `<li style="margin-bottom: 0.25rem;"><code>${escapeHtml(original || '∅')}</code> → <code>${escapeHtml(replacement || '∅')}</code>${typeBadge}${spanInfo}</li>`;
+      })
+      .join('');
+    panel.innerHTML = `
+      <div style="background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.75rem 1rem; font-size: 0.83rem;">
+        <div style="font-weight: 600; margin-bottom: 0.4rem;">Corrections (${corrections.length})${langBadge}</div>
+        <ul style="margin: 0; padding-left: 1.2rem;">${itemsHtml}</ul>
+      </div>
+    `;
+  }
 
   function getTaskApi(task) {
     if (task === 'summarizer') return window.Summarizer || window.ai?.summarizer || null;
@@ -45,6 +139,15 @@
     const opt2 = document.getElementById('opt2');
     const l1 = document.getElementById('opt1Label');
     const l2 = document.getElementById('opt2Label');
+    const streamLabel = document.getElementById('streamingToggleLabel');
+    const proofPanel = document.getElementById('proofCorrectionsPanel');
+    if (proofPanel) {
+      proofPanel.style.display = 'none';
+      proofPanel.innerHTML = '';
+    }
+    if (streamLabel) {
+      streamLabel.style.display = task === 'proofreader' ? 'none' : 'inline-flex';
+    }
 
     document.getElementById('inputText').value = SAMPLE_INPUTS[task] || SAMPLE_INPUTS.summarizer;
 
@@ -73,9 +176,32 @@
       l2.textContent = 'Length';
       opt2.innerHTML = `<option value="as-is" selected>as-is</option><option value="shorter">shorter</option><option value="longer">longer</option>`;
     } else {
-      g1.style.display = 'none';
-      g2.style.display = 'none';
+      const initialLang = getInitialProofreaderLangFromUrl();
+      g1.style.display = '';
+      g2.style.display = '';
       g3.style.display = 'none';
+      l1.textContent = 'Input Language';
+      opt1.innerHTML = PROOFREADER_LANGUAGES.map(
+        l => `<option value="${l.code}"${l.code === initialLang ? ' selected' : ''}>${l.label}</option>`
+      ).join('');
+      l2.textContent = 'Correction Types';
+      opt2.innerHTML = `<option value="false" selected>Off (Fast)</option><option value="true">Include types</option>`;
+      document.getElementById('inputText').value = PROOFREADER_SAMPLES[initialLang] || PROOFREADER_SAMPLES.en;
+    }
+    checkAvailability();
+  }
+
+  function handleOption1Change() {
+    const task = document.getElementById('taskSelector').value;
+    if (task === 'proofreader') {
+      const lang = document.getElementById('opt1')?.value || 'en';
+      const inputEl = document.getElementById('inputText');
+      if (lang !== 'auto' && PROOFREADER_SAMPLES[lang]) {
+        const current = inputEl.value.trim();
+        if (!current || ALL_PRESET_INPUTS.has(current)) {
+          inputEl.value = PROOFREADER_SAMPLES[lang];
+        }
+      }
     }
     checkAvailability();
   }
@@ -83,6 +209,7 @@
   async function checkAvailability() {
     const task = document.getElementById('taskSelector').value;
     const opt1Val = document.getElementById('opt1')?.value || '';
+    const opt2Val = document.getElementById('opt2')?.value || '';
     const usesLmAdapter =
       task === 'summarizer' && opt1Val === 'webpage' && Boolean(window.LanguageModel);
     const api = usesLmAdapter ? window.LanguageModel : getTaskApi(task);
@@ -94,14 +221,16 @@
       return;
     }
     try {
+      const proofLang = opt1Val && opt1Val !== 'auto' ? opt1Val : 'en';
+      const includeTypes = task === 'proofreader' && opt2Val === 'true';
       const langOpts = usesLmAdapter
         ? { expectedOutputs: [{ type: 'text', languages: ['en'] }] }
         : task === 'proofreader'
-          ? { expectedInputLanguages: ['en'] }
+          ? { expectedInputLanguages: [proofLang], ...(includeTypes ? { includeCorrectionTypes: true } : {}) }
           : { outputLanguage: 'en', expectedInputLanguages: ['en'] };
       const avail = typeof api.availability === 'function' ? await api.availability(langOpts) : 'available';
       ind.className = 'status-indicator ' + (avail === 'available' || avail === 'readily' ? 'available' : '');
-      txt.textContent = `${task}: ${avail}`;
+      txt.textContent = task === 'proofreader' ? `${task} (${proofLang}): ${avail}` : `${task}: ${avail}`;
     } catch (e) {
       ind.className = 'status-indicator unavailable';
       txt.textContent = e.message;
@@ -167,9 +296,23 @@
       return;
     }
     const effectiveSummaryType = opt1 === 'webpage' ? 'key-points' : opt1;
+    const proofPanel = document.getElementById('proofCorrectionsPanel');
+    if (proofPanel) {
+      proofPanel.style.display = 'none';
+      proofPanel.innerHTML = '';
+    }
+
+    let proofLang = 'en';
+    if (task === 'proofreader') {
+      proofLang = opt1 === 'auto' ? await detectInputLanguage(input) : (opt1 || 'en');
+    }
+    const includeCorrectionTypes = task === 'proofreader' && opt2 === 'true';
 
     let createOpts = task === 'proofreader'
-      ? { expectedInputLanguages: ['en'] }
+      ? {
+          expectedInputLanguages: [proofLang],
+          ...(includeCorrectionTypes ? { includeCorrectionTypes: true } : {}),
+        }
       : { outputLanguage: 'en', expectedInputLanguages: ['en'] };
     if (task === 'summarizer') createOpts = { ...createOpts, type: effectiveSummaryType, length: opt2, format: opt3 };
     else if (task === 'writer' || task === 'rewriter') createOpts = { ...createOpts, tone: opt1, length: opt2, format: opt3 };
@@ -178,14 +321,16 @@
     const start = performance.now();
     let ttft = 0;
     let output = '';
+    let proofResult = null;
 
     try {
       const instance = await api.create(createOpts);
       try {
         if (task === 'proofreader') {
           const res = await instance.proofread(input);
+          proofResult = res;
           ttft = performance.now() - start;
-          output = typeof res === 'string' ? res : (res?.correctedInput || res?.corrected || JSON.stringify(res, null, 2));
+          output = typeof res === 'string' ? res : (res?.correctedInput ?? res?.corrected ?? JSON.stringify(res, null, 2));
         } else {
           const method = task === 'summarizer' ? 'summarize' : task === 'writer' ? 'write' : 'rewrite';
           const streamMethod = `${method}Streaming`;
@@ -210,6 +355,9 @@
       }
       const totalMs = performance.now() - start;
       outEl.textContent = output;
+      if (task === 'proofreader' && proofResult && typeof proofResult === 'object') {
+        renderProofreaderCorrections(input, proofResult, opt1 === 'auto' ? `auto → ${proofLang}` : proofLang);
+      }
       document.getElementById('statTtft').textContent = (ttft || totalMs).toFixed(1);
       document.getElementById('statTotalMs').textContent = totalMs.toFixed(1);
       document.getElementById('statChars').textContent = String(output.length);
@@ -229,10 +377,16 @@
     }
     updateTaskOptionsUI();
     sel.addEventListener('change', updateTaskOptionsUI);
-    document.getElementById('opt1')?.addEventListener('change', checkAvailability);
+    document.getElementById('opt1')?.addEventListener('change', handleOption1Change);
+    document.getElementById('opt2')?.addEventListener('change', checkAvailability);
     document.getElementById('processBtn').addEventListener('click', runTask);
     document.getElementById('clearBtn').addEventListener('click', () => {
       document.getElementById('outputContent').textContent = 'Output will appear here...';
+      const proofPanel = document.getElementById('proofCorrectionsPanel');
+      if (proofPanel) {
+        proofPanel.style.display = 'none';
+        proofPanel.innerHTML = '';
+      }
     });
   });
 })();

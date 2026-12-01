@@ -65,7 +65,7 @@
             </div>
           </div>
           <div class="bench-controls">
-            <label style="font-size: 0.84rem; display: inline-flex; align-items: center; gap: 0.35rem;">
+            <label id="streamingToggleLabel" style="font-size: 0.84rem; display: inline-flex; align-items: center; gap: 0.35rem;">
               <input type="checkbox" id="useStreaming" checked> Stream output
             </label>
             <button id="processBtn" class="btn btn-primary">Run Task</button>
@@ -106,13 +106,14 @@ The Apollo program spurred significant technological advancements in computing, 
         <div>
           <label style="display: block; font-size: 0.82rem; font-weight: 600; margin-bottom: 0.35rem;">Task Output</label>
           <pre id="outputContent" style="background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 1rem; min-height: 140px; white-space: pre-wrap; font-family: inherit; font-size: 0.9rem;">Output will appear here...</pre>
+          <div id="proofCorrectionsPanel" style="display: none; margin-top: 0.85rem;"></div>
         </div>
       </section>
     </main>
   </div>
 
   <script src="../nav.js?v=2"></script>
-  <script src="script.js"></script>
+  <script src="script.js?v=2"></script>
 </body>
 
 </html>
