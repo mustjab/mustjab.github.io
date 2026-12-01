@@ -4,6 +4,8 @@
 
   const WEBPAGE_SUMMARIZE_PREFIX = 'Summarize content of this webpage to main points:\n\n';
 
+  const SUPPORTED_PROOFREADER_CODES = ['en', 'de', 'es', 'fr', 'it', 'pt', 'ja', 'zh'];
+
   const PROOFREADER_LANGUAGES = [
     { code: 'en', label: 'English (en)' },
     { code: 'de', label: 'Deutsch (de)' },
@@ -14,6 +16,7 @@
     { code: 'ja', label: '日本語 (ja)' },
     { code: 'zh', label: '中文 (zh)' },
     { code: 'auto', label: 'Auto-detect (LID)' },
+    { code: 'all', label: 'All 8 languages (Batch)' },
   ];
 
   const PROOFREADER_SAMPLES = {
@@ -27,6 +30,10 @@
     zh: `我们很高兴地宣布，由于采用了新的缓存技术，系统的响应时间己经缩短了百分之三十五。`,
   };
 
+  const ALL_LANGUAGES_PREVIEW = SUPPORTED_PROOFREADER_CODES
+    .map(code => `[${code}] ${PROOFREADER_SAMPLES[code]}`)
+    .join('\n\n');
+
   const SAMPLE_INPUTS = {
     summarizer: `Scientists aboard the autonomous research vessel Nautilus mapped 4,200 square kilometers of hydrothermal vents along the Mid-Atlantic Ridge this week, discovering three bioluminescent shrimp species that thrive at 380°C without sunlight.\n\nUsing compact onboard sensors, the expedition compressed 18 terabytes of raw bathymetry into 12-kilobyte daily telemetry bursts over satellite links while keeping raw field logs stored aboard the ship.`,
     writer: `Write a friendly weekend newsletter note inviting neighborhood readers to a Saturday rooftop stargazing night with hot cider and telescopes.`,
@@ -37,6 +44,7 @@
   const ALL_PRESET_INPUTS = new Set([
     ...Object.values(SAMPLE_INPUTS),
     ...Object.values(PROOFREADER_SAMPLES),
+    ALL_LANGUAGES_PREVIEW.trim(),
   ]);
 
   function escapeHtml(str) {
@@ -71,6 +79,19 @@
     return 'en';
   }
 
+  function formatCorrectionItemHtml(input, c) {
+    const start = Number.isInteger(c.startIndex) ? c.startIndex : null;
+    const end = Number.isInteger(c.endIndex) ? c.endIndex : null;
+    const original = start !== null && end !== null ? input.slice(start, end) : '';
+    const replacement = c.correction ?? '';
+    const spanInfo = start !== null && end !== null ? ` <span style="color: var(--text-muted);">[${start}..${end}]</span>` : '';
+    const typesList = Array.isArray(c.types) && c.types.length ? c.types : (c.type ? [c.type] : []);
+    const typeBadges = typesList
+      .map(t => ` <span class="badge">${escapeHtml(t)}</span>`)
+      .join('');
+    return `<li style="margin-bottom: 0.25rem;"><code>${escapeHtml(original || '∅')}</code> → <code>${escapeHtml(replacement || '∅')}</code>${typeBadges}${spanInfo}</li>`;
+  }
+
   function renderProofreaderCorrections(input, res, langUsed) {
     const panel = document.getElementById('proofCorrectionsPanel');
     if (!panel) return;
@@ -86,21 +107,57 @@
       panel.innerHTML = `<div style="font-size: 0.82rem; color: var(--text-muted);"><strong>Corrections (0)${langBadge}:</strong> Input text had no detected errors.</div>`;
       return;
     }
-    const itemsHtml = corrections
-      .map(c => {
-        const start = Number.isInteger(c.startIndex) ? c.startIndex : null;
-        const end = Number.isInteger(c.endIndex) ? c.endIndex : null;
-        const original = start !== null && end !== null ? input.slice(start, end) : '';
-        const replacement = c.correction ?? '';
-        const spanInfo = start !== null && end !== null ? ` <span style="color: var(--text-muted);">[${start}..${end}]</span>` : '';
-        const typeBadge = c.type ? ` <span class="badge">${escapeHtml(c.type)}</span>` : '';
-        return `<li style="margin-bottom: 0.25rem;"><code>${escapeHtml(original || '∅')}</code> → <code>${escapeHtml(replacement || '∅')}</code>${typeBadge}${spanInfo}</li>`;
-      })
-      .join('');
+    const itemsHtml = corrections.map(c => formatCorrectionItemHtml(input, c)).join('');
     panel.innerHTML = `
       <div style="background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.75rem 1rem; font-size: 0.83rem;">
         <div style="font-weight: 600; margin-bottom: 0.4rem;">Corrections (${corrections.length})${langBadge}</div>
         <ul style="margin: 0; padding-left: 1.2rem;">${itemsHtml}</ul>
+      </div>
+    `;
+  }
+
+  function renderBatchProofreaderResults(results) {
+    const panel = document.getElementById('proofCorrectionsPanel');
+    if (!panel) return;
+    panel.style.display = 'block';
+    const okCount = results.filter(r => !r.error && r.corrected && r.corrected !== r.input).length;
+    const cardsHtml = results
+      .map(r => {
+        const langMeta = PROOFREADER_LANGUAGES.find(l => l.code === r.code);
+        const label = langMeta ? langMeta.label : r.code;
+        if (r.error) {
+          return `
+            <div style="background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.7rem 0.9rem; margin-bottom: 0.55rem; font-size: 0.83rem;">
+              <div style="display: flex; justify-content: space-between; gap: 0.5rem; font-weight: 600;">
+                <span>${escapeHtml(label)}</span>
+                <span style="color: #ef4444;">Error · ${r.ms.toFixed(1)} ms</span>
+              </div>
+              <div style="margin-top: 0.3rem; color: #ef4444;">${escapeHtml(r.error)}</div>
+            </div>`;
+        }
+        const editsCount = Array.isArray(r.corrections)
+          ? r.corrections.length
+          : (r.corrected !== r.input ? 1 : 0);
+        const itemsHtml = Array.isArray(r.corrections) && r.corrections.length
+          ? `<ul style="margin: 0.35rem 0 0; padding-left: 1.2rem;">${r.corrections.map(c => formatCorrectionItemHtml(r.input, c)).join('')}</ul>`
+          : '';
+        return `
+          <div style="background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.7rem 0.9rem; margin-bottom: 0.55rem; font-size: 0.83rem;">
+            <div style="display: flex; justify-content: space-between; gap: 0.5rem; font-weight: 600;">
+              <span>${escapeHtml(label)}</span>
+              <span style="color: var(--text-muted);">${editsCount} edit${editsCount === 1 ? '' : 's'} · ${r.ms.toFixed(1)} ms</span>
+            </div>
+            <div style="margin-top: 0.3rem;">${escapeHtml(r.corrected)}</div>
+            ${itemsHtml}
+          </div>`;
+      })
+      .join('');
+    panel.innerHTML = `
+      <div>
+        <div style="font-size: 0.84rem; font-weight: 600; margin-bottom: 0.5rem;">
+          All 8 Languages Summary: ${okCount} / ${results.length} languages produced corrections
+        </div>
+        ${cardsHtml}
       </div>
     `;
   }
@@ -140,6 +197,8 @@
     const l1 = document.getElementById('opt1Label');
     const l2 = document.getElementById('opt2Label');
     const streamLabel = document.getElementById('streamingToggleLabel');
+    const runAllBtn = document.getElementById('runAllLangsBtn');
+    const inputEl = document.getElementById('inputText');
     const proofPanel = document.getElementById('proofCorrectionsPanel');
     if (proofPanel) {
       proofPanel.style.display = 'none';
@@ -147,6 +206,12 @@
     }
     if (streamLabel) {
       streamLabel.style.display = task === 'proofreader' ? 'none' : 'inline-flex';
+    }
+    if (runAllBtn) {
+      runAllBtn.style.display = task === 'proofreader' ? '' : 'none';
+    }
+    if (inputEl) {
+      inputEl.readOnly = false;
     }
 
     document.getElementById('inputText').value = SAMPLE_INPUTS[task] || SAMPLE_INPUTS.summarizer;
@@ -185,8 +250,13 @@
         l => `<option value="${l.code}"${l.code === initialLang ? ' selected' : ''}>${l.label}</option>`
       ).join('');
       l2.textContent = 'Correction Types';
-      opt2.innerHTML = `<option value="false" selected>Off (Fast)</option><option value="true">Include types</option>`;
-      document.getElementById('inputText').value = PROOFREADER_SAMPLES[initialLang] || PROOFREADER_SAMPLES.en;
+      opt2.innerHTML = `<option value="false" selected>Off (Fast)</option><option value="true">Include types (Experimental)</option>`;
+      if (initialLang === 'all') {
+        document.getElementById('inputText').value = ALL_LANGUAGES_PREVIEW;
+        document.getElementById('inputText').readOnly = true;
+      } else {
+        document.getElementById('inputText').value = PROOFREADER_SAMPLES[initialLang] || PROOFREADER_SAMPLES.en;
+      }
     }
     checkAvailability();
   }
@@ -196,10 +266,19 @@
     if (task === 'proofreader') {
       const lang = document.getElementById('opt1')?.value || 'en';
       const inputEl = document.getElementById('inputText');
-      if (lang !== 'auto' && PROOFREADER_SAMPLES[lang]) {
+      if (lang === 'all') {
+        inputEl.readOnly = true;
         const current = inputEl.value.trim();
         if (!current || ALL_PRESET_INPUTS.has(current)) {
-          inputEl.value = PROOFREADER_SAMPLES[lang];
+          inputEl.value = ALL_LANGUAGES_PREVIEW;
+        }
+      } else {
+        inputEl.readOnly = false;
+        if (lang !== 'auto' && PROOFREADER_SAMPLES[lang]) {
+          const current = inputEl.value.trim();
+          if (!current || ALL_PRESET_INPUTS.has(current)) {
+            inputEl.value = PROOFREADER_SAMPLES[lang];
+          }
         }
       }
     }
@@ -221,20 +300,88 @@
       return;
     }
     try {
-      const proofLang = opt1Val && opt1Val !== 'auto' ? opt1Val : 'en';
+      const isAllLangs = task === 'proofreader' && opt1Val === 'all';
+      const proofLang = opt1Val && opt1Val !== 'auto' && opt1Val !== 'all' ? opt1Val : 'en';
       const includeTypes = task === 'proofreader' && opt2Val === 'true';
+      const expectedProofLangs = isAllLangs ? SUPPORTED_PROOFREADER_CODES : [proofLang];
       const langOpts = usesLmAdapter
         ? { expectedOutputs: [{ type: 'text', languages: ['en'] }] }
         : task === 'proofreader'
-          ? { expectedInputLanguages: [proofLang], ...(includeTypes ? { includeCorrectionTypes: true } : {}) }
+          ? { expectedInputLanguages: expectedProofLangs, ...(includeTypes ? { includeCorrectionTypes: true } : {}) }
           : { outputLanguage: 'en', expectedInputLanguages: ['en'] };
       const avail = typeof api.availability === 'function' ? await api.availability(langOpts) : 'available';
       ind.className = 'status-indicator ' + (avail === 'available' || avail === 'readily' ? 'available' : '');
-      txt.textContent = task === 'proofreader' ? `${task} (${proofLang}): ${avail}` : `${task}: ${avail}`;
+      const langStatusLabel = isAllLangs ? 'all 8 langs' : proofLang;
+      txt.textContent = task === 'proofreader' ? `${task} (${langStatusLabel}): ${avail}` : `${task}: ${avail}`;
     } catch (e) {
       ind.className = 'status-indicator unavailable';
       txt.textContent = e.message;
     }
+  }
+
+  async function runAllProofreaderLanguages() {
+    const api = getTaskApi('proofreader');
+    const outEl = document.getElementById('outputContent');
+    const proofPanel = document.getElementById('proofCorrectionsPanel');
+    const includeCorrectionTypes = document.getElementById('opt2')?.value === 'true';
+    if (!api) {
+      outEl.textContent = 'proofreader API is not available in this browser.';
+      return;
+    }
+    if (proofPanel) {
+      proofPanel.style.display = 'none';
+      proofPanel.innerHTML = '';
+    }
+
+    const batchStart = performance.now();
+    let firstLangMs = 0;
+    let totalChars = 0;
+    const results = [];
+    const summaryLines = [];
+
+    for (let i = 0; i < SUPPORTED_PROOFREADER_CODES.length; i++) {
+      const code = SUPPORTED_PROOFREADER_CODES[i];
+      const sample = PROOFREADER_SAMPLES[code];
+      outEl.textContent =
+        (summaryLines.length ? summaryLines.join('\n') + '\n\n' : '') +
+        `Running ${i + 1}/${SUPPORTED_PROOFREADER_CODES.length} (${code})...`;
+
+      const t0 = performance.now();
+      let instance = null;
+      try {
+        instance = await api.create({
+          expectedInputLanguages: [code],
+          ...(includeCorrectionTypes ? { includeCorrectionTypes: true } : {}),
+        });
+        const res = await instance.proofread(sample);
+        const ms = performance.now() - t0;
+        if (i === 0) firstLangMs = ms;
+        const corrected = typeof res === 'string'
+          ? res
+          : (res?.correctedInput ?? res?.corrected ?? '');
+        const corrections = Array.isArray(res?.corrections) ? res.corrections : null;
+        totalChars += corrected.length;
+        results.push({ code, input: sample, corrected, corrections, ms });
+        const editsCount = corrections ? corrections.length : (corrected !== sample ? 1 : 0);
+        summaryLines.push(`[${code}] (${ms.toFixed(0)} ms, ${editsCount} edit${editsCount === 1 ? '' : 's'}) ${corrected}`);
+      } catch (err) {
+        const ms = performance.now() - t0;
+        if (i === 0) firstLangMs = ms;
+        const msg = err?.message || String(err);
+        results.push({ code, input: sample, corrected: '', corrections: null, ms, error: msg });
+        summaryLines.push(`[${code}] ERROR (${ms.toFixed(0)} ms): ${msg}`);
+      } finally {
+        if (instance && typeof instance.destroy === 'function') instance.destroy();
+      }
+    }
+
+    const totalMs = performance.now() - batchStart;
+    outEl.textContent = summaryLines.join('\n');
+    renderBatchProofreaderResults(results);
+    document.getElementById('statTtft').textContent = firstLangMs.toFixed(1);
+    document.getElementById('statTotalMs').textContent = totalMs.toFixed(1);
+    document.getElementById('statChars').textContent = String(totalChars);
+    document.getElementById('statCps').textContent = ((totalChars * 1000) / Math.max(1, totalMs)).toFixed(1);
   }
 
   async function runTask() {
@@ -245,6 +392,11 @@
     const opt1 = document.getElementById('opt1').value;
     const opt2 = document.getElementById('opt2').value;
     const opt3 = document.getElementById('opt3').value;
+
+    if (task === 'proofreader' && opt1 === 'all') {
+      await runAllProofreaderLanguages();
+      return;
+    }
 
     const useWebpageSummarizerLora = task === 'summarizer' && opt1 === 'webpage' && Boolean(window.LanguageModel);
 
@@ -380,6 +532,7 @@
     document.getElementById('opt1')?.addEventListener('change', handleOption1Change);
     document.getElementById('opt2')?.addEventListener('change', checkAvailability);
     document.getElementById('processBtn').addEventListener('click', runTask);
+    document.getElementById('runAllLangsBtn')?.addEventListener('click', runAllProofreaderLanguages);
     document.getElementById('clearBtn').addEventListener('click', () => {
       document.getElementById('outputContent').textContent = 'Output will appear here...';
       const proofPanel = document.getElementById('proofCorrectionsPanel');

@@ -65,6 +65,7 @@ function makeMockPlaygroundDom(search = '?api=proofreader') {
     'streamingToggleLabel',
     'useStreaming',
     'processBtn',
+    'runAllLangsBtn',
     'clearBtn',
     'inputText',
     'outputContent',
@@ -115,8 +116,8 @@ test('Proofreader Playground exposes all 8 supported languages, switches native 
       return {
         async proofread(input) {
           return {
-            correctedInput: input.replace('das ', 'dass ').replace('wahr', 'war'),
-            corrections: [{ startIndex: 33, endIndex: 36, correction: 'dass', type: 'grammar' }],
+            correctedInput: input + ' [fixed]',
+            corrections: [{ startIndex: 0, endIndex: 2, correction: 'XX', types: ['grammar', 'spelling'] }],
           };
         },
         destroy() {},
@@ -147,12 +148,13 @@ test('Proofreader Playground exposes all 8 supported languages, switches native 
   assert.equal(elements.streamingToggleLabel.style.display, 'none');
   assert.equal(elements.opt1.value, 'de');
 
-  for (const lang of ['en', 'de', 'es', 'fr', 'it', 'pt', 'ja', 'zh', 'auto']) {
+  for (const lang of ['en', 'de', 'es', 'fr', 'it', 'pt', 'ja', 'zh', 'auto', 'all']) {
     assert.ok(
       elements.opt1.innerHTML.includes(`value="${lang}"`),
       `missing Proofreader language option ${lang}`
     );
   }
+  assert.equal(elements.runAllLangsBtn.style.display, '');
   assert.match(elements.inputText.value, /Bibliothek/);
   assert.deepEqual(JSON.parse(JSON.stringify(availabilityCalls.at(-1))), { expectedInputLanguages: ['de'] });
   assert.equal(elements.statusText.textContent, 'proofreader (de): available');
@@ -174,10 +176,28 @@ test('Proofreader Playground exposes all 8 supported languages, switches native 
     expectedInputLanguages: ['de'],
     includeCorrectionTypes: true,
   });
-  assert.match(elements.outputContent.textContent, /dass die neue Bibliothek/);
+  assert.match(elements.outputContent.textContent, /\[fixed\]/);
   assert.equal(elements.proofCorrectionsPanel.style.display, 'block');
   assert.match(elements.proofCorrectionsPanel.innerHTML, /Corrections \(1\)/);
   assert.match(elements.proofCorrectionsPanel.innerHTML, /grammar/);
+  assert.match(elements.proofCorrectionsPanel.innerHTML, /spelling/);
+
+  // Run all 8 languages in one shot via Run All 8 Languages button.
+  createCalls.length = 0;
+  elements.opt2.value = 'false';
+  await elements.runAllLangsBtn.listeners.click[0]();
+
+  assert.deepEqual(
+    createCalls.map(c => c.expectedInputLanguages[0]),
+    ['en', 'de', 'es', 'fr', 'it', 'pt', 'ja', 'zh']
+  );
+  assert.match(elements.proofCorrectionsPanel.innerHTML, /All 8 Languages Summary: 8 \/ 8 languages produced corrections/);
+  for (const lang of ['en', 'de', 'es', 'fr', 'it', 'pt', 'ja', 'zh']) {
+    assert.ok(
+      elements.outputContent.textContent.includes(`[${lang}]`),
+      `missing [${lang}] line in batch output`
+    );
+  }
 });
 
 test('Proofreader Quality suite covers all 8 languages (en, de, es, fr, it, pt, ja, zh)', () => {
