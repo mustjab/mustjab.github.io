@@ -79,6 +79,32 @@
     return 'en';
   }
 
+  let lastCopyableReport = '';
+
+  function getBrowserLabel() {
+    const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+    if (ua.includes('Edg/')) return `Edge ${(ua.match(/Edg\/([\d.]+)/) || [])[1] || ''}`.trim();
+    if (ua.includes('Chrome/')) return `Chrome ${(ua.match(/Chrome\/([\d.]+)/) || [])[1] || ''}`.trim();
+    return 'Browser';
+  }
+
+  function setCopyableReport(text) {
+    lastCopyableReport = text || '';
+    const copyBtn = document.getElementById('copyBtn');
+    if (copyBtn) copyBtn.disabled = !lastCopyableReport;
+  }
+
+  function formatCorrectionSpanPlain(input, c) {
+    const start = Number.isInteger(c.startIndex) ? c.startIndex : null;
+    const end = Number.isInteger(c.endIndex) ? c.endIndex : null;
+    const original = start !== null && end !== null ? input.slice(start, end) : '';
+    const replacement = c.correction ?? '';
+    const typesList = Array.isArray(c.types) && c.types.length ? c.types : (c.type ? [c.type] : []);
+    const typesTag = typesList.length ? ` (${typesList.join(', ')})` : '';
+    const spanTag = start !== null && end !== null ? ` [${start}..${end}]` : '';
+    return `${original || '∅'} -> ${replacement || '∅'}${typesTag}${spanTag}`;
+  }
+
   function formatCorrectionItemHtml(input, c) {
     const start = Number.isInteger(c.startIndex) ? c.startIndex : null;
     const end = Number.isInteger(c.endIndex) ? c.endIndex : null;
@@ -204,11 +230,13 @@
       proofPanel.style.display = 'none';
       proofPanel.innerHTML = '';
     }
+    setCopyableReport('');
     if (streamLabel) {
       streamLabel.style.display = task === 'proofreader' ? 'none' : 'inline-flex';
     }
     if (runAllBtn) {
-      runAllBtn.style.display = task === 'proofreader' ? '' : 'none';
+      const initialLangForBtn = task === 'proofreader' ? getInitialProofreaderLangFromUrl() : '';
+      runAllBtn.style.display = task === 'proofreader' && initialLangForBtn !== 'all' ? '' : 'none';
     }
     if (inputEl) {
       inputEl.readOnly = false;
@@ -266,6 +294,8 @@
     if (task === 'proofreader') {
       const lang = document.getElementById('opt1')?.value || 'en';
       const inputEl = document.getElementById('inputText');
+      const runAllBtn = document.getElementById('runAllLangsBtn');
+      if (runAllBtn) runAllBtn.style.display = lang === 'all' ? 'none' : '';
       if (lang === 'all') {
         inputEl.readOnly = true;
         const current = inputEl.value.trim();
@@ -376,12 +406,29 @@
     }
 
     const totalMs = performance.now() - batchStart;
+    const cps = ((totalChars * 1000) / Math.max(1, totalMs)).toFixed(1);
     outEl.textContent = summaryLines.join('\n');
     renderBatchProofreaderResults(results);
     document.getElementById('statTtft').textContent = firstLangMs.toFixed(1);
     document.getElementById('statTotalMs').textContent = totalMs.toFixed(1);
     document.getElementById('statChars').textContent = String(totalChars);
-    document.getElementById('statCps').textContent = ((totalChars * 1000) / Math.max(1, totalMs)).toFixed(1);
+    document.getElementById('statCps').textContent = cps;
+
+    const okCount = results.filter(r => !r.error && r.corrected && r.corrected !== r.input).length;
+    const reportBlocks = [
+      `Proofreader API - All 8 Languages (${getBrowserLabel()})`,
+      `Summary: ${okCount}/${results.length} corrected | Total: ${totalMs.toFixed(1)} ms | First: ${firstLangMs.toFixed(1)} ms | Throughput: ${cps} chars/s`,
+      '',
+      ...results.map(r => {
+        if (r.error) return `[${r.code}] ERROR (${r.ms.toFixed(1)} ms): ${r.error}`;
+        const editsCount = Array.isArray(r.corrections) ? r.corrections.length : (r.corrected !== r.input ? 1 : 0);
+        const spanLines = Array.isArray(r.corrections) && r.corrections.length
+          ? r.corrections.map(c => `  - ${formatCorrectionSpanPlain(r.input, c)}`)
+          : [];
+        return [`[${r.code}] (${r.ms.toFixed(1)} ms, ${editsCount} edit${editsCount === 1 ? '' : 's'}) ${r.corrected}`, ...spanLines].join('\n');
+      }),
+    ];
+    setCopyableReport(reportBlocks.join('\n'));
   }
 
   async function runTask() {
@@ -431,11 +478,20 @@
           session.destroy?.();
         }
         const totalMs = performance.now() - start;
+        const cps = ((output.length * 1000) / Math.max(1, totalMs)).toFixed(1);
         outEl.textContent = output;
         document.getElementById('statTtft').textContent = (ttft || totalMs).toFixed(1);
         document.getElementById('statTotalMs').textContent = totalMs.toFixed(1);
         document.getElementById('statChars').textContent = String(output.length);
-        document.getElementById('statCps').textContent = ((output.length * 1000) / Math.max(1, totalMs)).toFixed(1);
+        document.getElementById('statCps').textContent = cps;
+        setCopyableReport(
+          [
+            `Summarizer API (webpage) - ${getBrowserLabel()}`,
+            `TTFT: ${(ttft || totalMs).toFixed(1)} ms | Total: ${totalMs.toFixed(1)} ms | Throughput: ${cps} chars/s | Length: ${output.length} chars`,
+            '',
+            output,
+          ].join('\n')
+        );
       } catch (e) {
         outEl.textContent = `Error: ${e.message || e}`;
       }
@@ -506,6 +562,8 @@
         if (typeof instance.destroy === 'function') instance.destroy();
       }
       const totalMs = performance.now() - start;
+      const cps = ((output.length * 1000) / Math.max(1, totalMs)).toFixed(1);
+      const langDisplay = opt1 === 'auto' ? `auto -> ${proofLang}` : proofLang;
       outEl.textContent = output;
       if (task === 'proofreader' && proofResult && typeof proofResult === 'object') {
         renderProofreaderCorrections(input, proofResult, opt1 === 'auto' ? `auto → ${proofLang}` : proofLang);
@@ -513,7 +571,23 @@
       document.getElementById('statTtft').textContent = (ttft || totalMs).toFixed(1);
       document.getElementById('statTotalMs').textContent = totalMs.toFixed(1);
       document.getElementById('statChars').textContent = String(output.length);
-      document.getElementById('statCps').textContent = ((output.length * 1000) / Math.max(1, totalMs)).toFixed(1);
+      document.getElementById('statCps').textContent = cps;
+
+      const reportHeader = task === 'proofreader'
+        ? `Proofreader API (${langDisplay}) - ${getBrowserLabel()}`
+        : `${TASK_TITLES[task] || task} - ${getBrowserLabel()}`;
+      const corrLines = task === 'proofreader' && Array.isArray(proofResult?.corrections) && proofResult.corrections.length
+        ? ['', `Corrections (${proofResult.corrections.length}):`, ...proofResult.corrections.map(c => `- ${formatCorrectionSpanPlain(input, c)}`)]
+        : [];
+      setCopyableReport(
+        [
+          reportHeader,
+          `TTFT: ${(ttft || totalMs).toFixed(1)} ms | Total: ${totalMs.toFixed(1)} ms | Throughput: ${cps} chars/s | Length: ${output.length} chars`,
+          '',
+          output,
+          ...corrLines,
+        ].join('\n')
+      );
     } catch (e) {
       outEl.textContent = `Error: ${e.message || e}`;
     }
@@ -533,8 +607,18 @@
     document.getElementById('opt2')?.addEventListener('change', checkAvailability);
     document.getElementById('processBtn').addEventListener('click', runTask);
     document.getElementById('runAllLangsBtn')?.addEventListener('click', runAllProofreaderLanguages);
+    document.getElementById('copyBtn')?.addEventListener('click', async () => {
+      if (!lastCopyableReport || !navigator?.clipboard?.writeText) return;
+      await navigator.clipboard.writeText(lastCopyableReport);
+      const copyBtn = document.getElementById('copyBtn');
+      if (copyBtn) {
+        copyBtn.textContent = '✓ Copied!';
+        setTimeout(() => { copyBtn.textContent = 'Copy Results'; }, 2000);
+      }
+    });
     document.getElementById('clearBtn').addEventListener('click', () => {
       document.getElementById('outputContent').textContent = 'Output will appear here...';
+      setCopyableReport('');
       const proofPanel = document.getElementById('proofCorrectionsPanel');
       if (proofPanel) {
         proofPanel.style.display = 'none';

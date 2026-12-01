@@ -66,6 +66,7 @@ function makeMockPlaygroundDom(search = '?api=proofreader') {
     'useStreaming',
     'processBtn',
     'runAllLangsBtn',
+    'copyBtn',
     'clearBtn',
     'inputText',
     'outputContent',
@@ -130,9 +131,19 @@ test('Proofreader Playground exposes all 8 supported languages, switches native 
     Proofreader: mockProofreader,
   };
 
+  let copiedText = '';
   const sandbox = {
     window: windowObj,
     document,
+    navigator: {
+      userAgent: 'Mozilla/5.0 Edg/160.0.4438.0',
+      clipboard: {
+        async writeText(t) {
+          copiedText = t;
+        },
+      },
+    },
+    setTimeout,
     URLSearchParams,
     performance: { now: () => 42 },
   };
@@ -155,6 +166,7 @@ test('Proofreader Playground exposes all 8 supported languages, switches native 
     );
   }
   assert.equal(elements.runAllLangsBtn.style.display, '');
+  assert.equal(elements.copyBtn.disabled, true);
   assert.match(elements.inputText.value, /Bibliothek/);
   assert.deepEqual(JSON.parse(JSON.stringify(availabilityCalls.at(-1))), { expectedInputLanguages: ['de'] });
   assert.equal(elements.statusText.textContent, 'proofreader (de): available');
@@ -198,6 +210,14 @@ test('Proofreader Playground exposes all 8 supported languages, switches native 
       `missing [${lang}] line in batch output`
     );
   }
+  assert.equal(elements.copyBtn.disabled, false);
+  await elements.copyBtn.listeners.click[0]();
+  assert.match(copiedText, /Proofreader API - All 8 Languages \(Edge 160\.0\.4438\.0\)/);
+  assert.match(copiedText, /Summary: 8\/8 corrected/);
+  assert.match(copiedText, /- We -> XX \(grammar, spelling\) \[0\.\.2\]/);
+
+  elements.clearBtn.listeners.click[0]();
+  assert.equal(elements.copyBtn.disabled, true);
 });
 
 test('Proofreader Quality suite covers all 8 languages (en, de, es, fr, it, pt, ja, zh)', () => {
