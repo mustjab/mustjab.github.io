@@ -421,7 +421,7 @@ test('focused selection supports any non-English target language', async () => {
   assert.equal(bench.getTestMode(), 'reference');
   assert.ok(bench.getQualityDataset('zh-hans', 'en', 'reference').length >= 20);
   const revDefects = bench.getDefectCases();
-  assert.equal(revDefects.length, 13);
+  assert.equal(revDefects.length, 14);
   assert.ok(revDefects.every(row => row.sourceLanguage === 'zh-hans' && row.lang === 'en'));
   const revBillion = revDefects.find(row => row.caseId === 'reverse:zh-hans:billion-scale');
   assert.equal(bench.evaluateDefect(revBillion, 'The annual budget is $42 billion.').pass, true);
@@ -432,7 +432,7 @@ test('focused selection supports any non-English target language', async () => {
   assert.equal(bench.run.complete, true);
   assert.equal(bench.run.source, 'zh-hans');
   assert.equal(bench.run.target, 'en');
-  assert.equal(bench.run.corpus.length, 13);
+  assert.equal(bench.run.corpus.length, 14);
 
   elements.set('sourceLanguage', { value: 'en' });
   elements.set('corpusSelection', { value: 'focused' });
@@ -562,3 +562,49 @@ test('invalid concurrent wave width does not start a run', async () => {
   assert.equal(bench.runningAll, undefined);
   assert.ok(messages.some(message => message.includes('2 to 32')));
 });
+
+test('requireStreamingParity fails streaming pass when translateStreaming splits at Dr. abbreviation', async () => {
+  const { bench, elements } = createHarness(async () => ({
+    async translate() {
+      return '"La privacidad fue la razón principal," dijo la Dra. Elena Vasquez, autora principal.';
+    },
+    async *translateStreaming() {
+      yield '"La privacidad fue la razón principal," dijo el Dr. Elena Vasquez, autora principal.';
+    },
+    destroy() {},
+  }));
+  elements.set('sourceLanguage', { value: 'en' });
+  elements.set('targetLanguage', { value: 'es' });
+  elements.set('corpusSelection', { value: 'focused' });
+  elements.set('requestTimeout', { value: '60' });
+  elements.set('compareStreaming', { checked: true });
+  elements.set('compareConcurrent', { checked: false });
+  const logTypes = [];
+  bench.log = (_msg, type) => logTypes.push(type);
+  bench.escapeHtml = value => value;
+  bench.getDefectCases = () => [
+    require('./regressions.js').getCases('es').find(c => c.caseId === 'focused:streaming-abbreviation-split'),
+  ];
+  bench.translator = await bench.createTranslatorForPair?.('en', 'es') || {
+    async translate() {
+      return '"La privacidad fue la razón principal," dijo la Dra. Elena Vasquez, autora principal.';
+    },
+    async *translateStreaming() {
+      yield '"La privacidad fue la razón principal," dijo el Dr. Elena Vasquez, autora principal.';
+    },
+    destroy() {},
+  };
+  bench.run = { timeoutSeconds: 60, requests: [], compareStreaming: true, corpus: bench.getDefectCases() };
+  bench.results = [];
+  bench.defectResults = [];
+  bench.renderDefectResults = () => {};
+  await bench.runDefectTests();
+
+  assert.equal(bench.defectResults.length, 1);
+  assert.equal(bench.defectResults[0].pass, true);
+  assert.equal(bench.defectResults[0].streaming.identical, false);
+  assert.equal(bench.defectResults[0].streaming.pass, false);
+  assert.ok(bench.defectResults[0].streaming.failures.includes('streaming_parity_mismatch'));
+  assert.ok(logTypes.includes('error'));
+});
+

@@ -156,7 +156,16 @@
 
         <!-- Unified test log -->
         <div class="test-log-container">
-          <h3>Test Log</h3>
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+            <h3 style="margin: 0;">Test Log</h3>
+            <label for="logFilter" class="score-sub" style="margin: 0; display: inline-flex; align-items: center; gap: 6px;">
+              Show
+              <select id="logFilter" class="btn btn-secondary" style="padding: 4px 10px; font-size: 0.85rem;">
+                <option value="all" selected>All entries</option>
+                <option value="issues">Failures &amp; parity diffs only</option>
+              </select>
+            </label>
+          </div>
           <div class="test-log" id="testLog"></div>
         </div>
       </section>
@@ -170,9 +179,9 @@
 
   <script src="../../nav.js?v=2"></script>
   <script src="papaparse.min.js"></script>
-  <script src="regressions.js?v=10"></script>
-  <script src="checks.js?v=12"></script>
-  <script src="quality.js?v=13"></script>
+  <script src="regressions.js?v=11"></script>
+  <script src="checks.js?v=13"></script>
+  <script src="quality.js?v=14"></script>
 </body>
 
 </html>

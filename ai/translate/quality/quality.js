@@ -677,6 +677,12 @@ class TranslationQualityBenchmark {
     document.getElementById('corpusSelection').addEventListener('change', () => this.onLanguageChange());
     document.getElementById('exportRun').addEventListener('click', () => this.exportRun());
     document.getElementById('snapshotFile').addEventListener('change', event => this.importSnapshot(event.target.files[0]));
+    const logFilterEl = document.getElementById('logFilter');
+    if (logFilterEl) {
+      logFilterEl.addEventListener('change', () => {
+        document.getElementById('testLog')?.classList?.toggle('filter-issues', logFilterEl.value === 'issues');
+      });
+    }
     document.getElementById('testLog').addEventListener('change', event => {
       if (event.target.dataset.verdict === undefined) return;
       const result = this.defectResults[Number(event.target.dataset.verdict)];
@@ -952,10 +958,14 @@ class TranslationQualityBenchmark {
     if (focused) document.getElementById('overallScore').textContent = 'N/A';
 
     // Defect-test panel: count cases that match current target.
+    const cases = source && target && source !== target ? this.getDefectCases() : [];
+    const corpusSelectEl = document.getElementById('corpusSelection');
+    const focusedOpt = corpusSelectEl?.querySelector?.('option[value="focused"]');
+    if (focusedOpt && cases.length > 0 && focused) {
+      focusedOpt.textContent = `Focused Quality Regressions (${cases.length} cases)`;
+    }
     const defectInfo = document.getElementById('defectInfoText');
     if (defectInfo) {
-      const target = document.getElementById('targetLanguage').value;
-      const cases = this.getDefectCases();
       if (cases.length > 0) {
         const byId = {};
         cases.forEach(c => { byId[c.id] = (byId[c.id] || 0) + 1; });
@@ -1350,9 +1360,17 @@ class TranslationQualityBenchmark {
           result.streaming = { ...await this.runDefectRequest(testCase, 'streaming'), humanVerdict: 'unreviewed' };
           if (!result.error && !result.streaming.error && result.streaming.status !== 'not_run') {
             result.streaming.identical = result.streaming.output === output;
+            if (testCase.requireStreamingParity && result.streaming.identical === false) {
+              result.streaming.failures = [...new Set([...(result.streaming.failures || []), 'streaming_parity_mismatch'])];
+              result.streaming.pass = false;
+              result.streaming.status = 'fail';
+            }
           }
         }
-        const status = evalResult.pass ? 'warning' : 'error';
+        const streamingHasIssue = Boolean(
+          result.streaming && (result.streaming.error || result.streaming.pass === false || result.streaming.identical === false)
+        );
+        const status = (!evalResult.pass || result.error || streamingHasIssue) ? 'error' : 'warning';
         const reasons = [];
         if (evalResult.missing.length > 0) {
           reasons.push(`missing: ${evalResult.missing.map(s => `<code>${this.escapeHtml(s)}</code>`).join(', ')}`);
@@ -1456,7 +1474,7 @@ class TranslationQualityBenchmark {
             + `<br>Concurrent parity: ${concurrent.error ? 'not evaluated' : 'different / needs review'}; checks: `
             + this.escapeHtml(concurrent.error ? 'not evaluated' : (concurrent.failures || []).join(', ') || 'clear')
             + (concurrent.error ? '' : this.semanticVerdictControl(index, 'concurrent')),
-            concurrent.error ? 'error' : 'warning');
+            'error');
         }
       });
       this.renderDefectResults();

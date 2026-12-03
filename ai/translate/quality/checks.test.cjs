@@ -208,6 +208,40 @@ test('focused imports retain trusted rule/invariant metadata but reject unknown 
     value => String(value).replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660))
   );
   assert.equal(rtlSingleMinus.pass, true);
+  // Cross-script leak & multi-word unchanged_source checks
+  const koJaLeak = checks.evaluate(
+    { source: 'Run `npm install` and then check `package.json`.', sourceLanguage: 'en', lang: 'ko',
+      mustPreserve: ['`npm install`', '`package.json`'], exactTokens: ['`npm install`', '`package.json`'] },
+    '`npm install` を実行した後、`package.json` をチェックします.'
+  );
+  assert.equal(koJaLeak.pass, false);
+  assert.ok(koJaLeak.failures.some(f => f.startsWith('unexpected_script_leak') && f.includes('JapaneseKana')));
+  const trTibetanLeak = checks.evaluate(
+    { source: 'Microsoft works in computer technology.', sourceLanguage: 'en', lang: 'tr' },
+    'Microsoft bilgisayar teknolojisiནང་çalışan bir şirkettir.'
+  );
+  assert.equal(trTibetanLeak.pass, false);
+  assert.ok(trTibetanLeak.failures.some(f => f.includes('Tibetan')));
+  // Isolated Greek unit symbol (μm) must not trigger unexpected_script_leak
+  assert.equal(checks.evaluate(
+    { source: 'Observed at 0.6 micrometers.', sourceLanguage: 'en', lang: 'de' },
+    'Beobachtet bei 0,6 μm.'
+  ).pass, true);
+  // Multi-word untranslated English fails Checks Clear on cross-language pairs
+  const ruUntranslated = checks.evaluate(
+    { source: 'Run `npm install` and then check `package.json`.', sourceLanguage: 'en', lang: 'ru',
+      mustPreserve: ['`npm install`', '`package.json`'], exactTokens: ['`npm install`', '`package.json`'] },
+    'Run `npm install` and then check `package.json`.'
+  );
+  assert.equal(ruUntranslated.pass, false);
+  assert.ok(ruUntranslated.failures.includes('unchanged_source'));
+  // maxLength catches 81-char CJK syllable loops on elongated-repetition-guard
+  const cjkElongated = checks.evaluate(
+    { source: 'yooooooooooo', lang: 'zh-hant', maxLength: 48 },
+    '喲' + '呲呱'.repeat(40)
+  );
+  assert.equal(cjkElongated.pass, false);
+  assert.ok(cjkElongated.failures.includes('max_length_exceeded'));
   assert.throws(() => checks.importCorpus({ ...source,
     cases: [{ ...source.cases[0], minTabs: -1 }] }), /Invalid minTabs/);
   assert.throws(() => checks.importCorpus({ ...source,

@@ -1,10 +1,10 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2';
+  const VERSION = '3';
   const rules = Object.freeze([
     'departments', 'departments14', 'passages', 'identity', 'discount', 'decrease',
-    'datetime', 'message', 'budget', 'bank', 'idiom', 'fields',
+    'datetime', 'message', 'budget', 'bank', 'idiom', 'fields', 'negated_subset',
   ]);
   const targets = ['es', 'ja', 'zh-hans'];
   const longPassage = "Artificial intelligence and machine learning technologies are revolutionizing how we approach language translation and natural language processing. These advanced systems can now understand context, idioms, and cultural nuances that were previously challenging for automated translation systems. The integration of neural networks has significantly improved translation quality across multiple languages, enabling real-time communication between people who speak different languages.\n\nModern translation models are trained on billions of parallel text segments, allowing them to capture subtle patterns in how meaning is expressed across linguistic boundaries. The development of attention mechanisms and transformer architectures has been particularly transformative, enabling models to consider the full context of a sentence when generating translations rather than processing words in isolation. These architectures have replaced earlier statistical methods that relied heavily on phrase-based alignment tables and language models with limited context windows.\n\nThe practical applications of machine translation extend far beyond simple text conversion. International businesses rely on translation technology to localize their products, services, and marketing materials for diverse global markets. Healthcare organizations use translation tools to communicate with patients who speak different languages, ensuring that critical medical information is accurately conveyed regardless of linguistic barriers. Legal professionals employ specialized translation systems to handle contracts, patents, and regulatory documents that require exceptional precision.\n\nDespite these remarkable advances, significant challenges remain in handling low-resource languages, preserving stylistic elements, and accurately translating domain-specific terminology in fields such as medicine, law, and engineering. Idiomatic expressions, humor, and cultural references continue to pose difficulties for even the most sophisticated translation systems. The ambiguity inherent in natural language means that context beyond the immediate sentence is often necessary to produce accurate translations.\n\nLooking ahead, the future of translation technology promises even greater capabilities. Multimodal translation systems that can process text, speech, and images simultaneously are emerging as a powerful new paradigm. Real-time translation of spoken language is becoming increasingly accurate, opening possibilities for seamless cross-lingual communication in business meetings, international conferences, and everyday conversations. The ongoing development of more efficient model architectures and training techniques continues to push the boundaries of what automated translation can achieve.\n\nThe history of machine translation stretches back to the earliest days of computing, when researchers first envisioned machines that could bridge language barriers automatically. Early rule-based systems required extensive linguistic knowledge and hand-crafted grammar rules for each language pair, making them expensive to develop and difficult to maintain. The transition to statistical machine translation in the 1990s marked a significant paradigm shift, as systems began learning translation patterns directly from large collections of translated documents rather than relying on explicit linguistic rules.\n\nThe quality of training data plays a crucial role in determining the accuracy and fluency of modern translation systems. Curating high-quality parallel corpora remains an ongoing challenge, particularly for language pairs where professional translations are scarce. Researchers have developed innovative techniques such as back-translation, data augmentation, and transfer learning to address these data limitations. These approaches allow models trained on resource-rich language pairs to transfer their knowledge to less common languages, significantly expanding the reach of automated translation.\n\nEducation and academic research have been profoundly impacted by advances in translation technology. Students and researchers can now access scientific literature published in languages they do not speak, breaking down barriers that previously limited the global exchange of knowledge. Universities are using translation tools to support international students and facilitate cross-border academic collaboration. The ability to rapidly translate educational materials has democratized access to learning resources in developing regions where content in local languages may be limited.\n\nThe economic implications of improved translation technology are substantial and far-reaching. Global e-commerce platforms rely on automated translation to make product listings accessible to buyers worldwide, enabling small businesses to reach international customers without the cost of professional translation services. The tourism and hospitality industry benefits from real-time translation applications that help travelers navigate foreign countries and communicate with local service providers. Financial institutions use translation technology to process international documents, comply with multilingual regulatory requirements, and serve customers across different language communities.\n\nAs translation technology continues to evolve, ethical considerations have become increasingly important. Questions about data privacy arise when sensitive documents are processed through cloud-based translation services. The potential displacement of human translators by automated systems raises concerns about employment in the language services industry. Researchers and developers are working to address biases in training data that can lead to inaccurate or culturally insensitive translations. Ensuring that translation technology serves all communities equitably, including speakers of minority and indigenous languages, remains a critical priority for the field.";
@@ -181,6 +181,8 @@
       source: '"Privacy was the primary reason people enabled the feature," said Dr. Elena Vasquez, lead author of the report.',
       mustPreserve: ['Elena Vasquez'],
       exactTokens: ['Elena Vasquez'],
+      mustNotContain: ['博士说。Elena', '博士說。Elena', '博士は述べています。Elena'],
+      requireStreamingParity: true,
       reviewTopics: ['abbreviation_sentence_boundary_and_streaming_parity'],
       expectedInvariant: 'Keep "said Dr. Elena Vasquez, lead author of the report." intact as a single sentence across both translate() and translateStreaming() without splitting at the Dr. abbreviation.'},
     {name: 'markdown-inline-code', id: 'opaque_identity', regressionRule: 'identity',
@@ -200,12 +202,13 @@
       expectedInvariant: 'Preserve Windows file path C:\\Users\\dev\\edge\\src, @MicrosoftEdge mention, and #Build2026 hashtag verbatim without inserting spaces around backslashes or after @.'},
     {name: 'elongated-repetition-guard', id: 'meaning', regressionRule: 'identity',
       source: 'yooooooooooo',
-      expectedInvariant: 'Translate or preserve short elongated informal input without triggering runaway 100-500+ character repetition loops.'},
+      maxLength: 48,
+      expectedInvariant: 'Translate or preserve short elongated informal input without triggering runaway character or CJK syllable repetition loops (>48 chars).'},
     {name: 'meeting-timezone-repetition', id: 'placeholder_integrity', regressionRule: 'identity',
       source: 'Meeting moved to Mon, Dec 3, 2026 at 2:30 PM PST. Call +1 (425) 882-8080 ext. 402.',
       mustPreserve: ['3', '2026', '30', '425', '882-8080', '402'],
       expectedInvariant: 'Preserve date, time, phone number, and extension without repeating timezone words (e.g., 4x consecutive word loops).'},
-    {name: 'negated-flight-count', id: 'meaning', regressionRule: 'identity',
+    {name: 'negated-flight-count', id: 'meaning', regressionRule: 'negated_subset',
       source: 'Only 3 of the 12 flights were not delayed.',
       mustPreserve: ['3', '12'],
       reviewTopics: ['negation_polarity_and_subset_order'],
@@ -232,6 +235,7 @@
       contrastiveNegation: 'El precio bajó un 15%, no un 50%. Nunca compartas tu contraseña.',
       allCapsNegation: 'Advertencia: NO desconecte el dispositivo durante la actualización, de lo contrario perderá datos.',
       domCommaPrice: 'Abre <b10>GitHub Apps</b10>, en Windows 11 por <b11>$7.50</b11> al mes.',
+      negatedFlights: 'Solo 3 de los 12 vuelos no se retrasaron.',
     },
     fr: {
       domCitation: 'Différents rapports sur<b10>  </b10>plusieurs incidents dans différentes rues confirment cette conclusion<b11>  </b11>selon la source<b12><b20><b30><b40>[</b40>17<b41>]</b41></b30></b20></b12>.',
@@ -247,6 +251,7 @@
       contrastiveNegation: 'Le prix a baissé de 15 %, pas de 50 %. Ne supprimez jamais votre compte.',
       allCapsNegation: 'Avertissement : NE débranchez PAS l\'appareil pendant la mise à jour, sinon vous perdrez des données.',
       domCommaPrice: 'Ouvrez <b10>GitHub Apps</b10>, sur Windows 11 pour <b11>$7.50</b11>/mois.',
+      negatedFlights: 'Seuls 3 des 12 vols n\'ont pas été retardés.',
     },
     de: {
       domCitation: 'Verschiedene Berichte über<b10>  </b10>mehrere Vorfälle in verschiedenen Straßen bestätigen dies<b11>  </b11>laut Quelle<b12><b20><b30><b40>[</b40>17<b41>]</b41></b30></b20></b12>.',
@@ -262,6 +267,7 @@
       contrastiveNegation: 'Der Preis sank um 15 %, nicht um 50 %. Löschen Sie Ihr Konto nicht.',
       allCapsNegation: 'Warnung: Trennen Sie das Gerät während der Aktualisierung NICHT, da es sonst zu dauerhaftem Datenverlust kommt.',
       domCommaPrice: 'Öffnen Sie <b10>GitHub Apps</b10>, auf Windows 11 für <b11>$7.50</b11>/Monat.',
+      negatedFlights: 'Nur 3 der 12 Flüge hatten keine Verspätung.',
     },
     'zh-hans': {
       domCitation: '关于不同街道发生的<b10>  </b10>多起事件的报告证实了这一结论<b11>  </b11>详见来源<b12><b20><b30><b40>[</b40>17<b41>]</b41></b30></b20></b12>。',
@@ -277,6 +283,10 @@
       contrastiveNegation: '价格下降了15%，而不是50%。切勿与他人分享您的密码。',
       allCapsNegation: '警告：更新期间请勿拔掉设备电源，否则会导致永久数据丢失。',
       domCommaPrice: '在 Windows 11 上打开 <b10>GitHub 应用</b10>，每月费用为 <b11>$7.50</b11>。',
+      negatedFlights: '12 个航班中只有 3 个没有延误。',
+    },
+    'zh-hant': {
+      negatedFlights: '12 個航班中只有 3 個沒有延誤。',
     },
     ja: {
       domCitation: '異なる通りでの<b10>  </b10>複数の出来事に関する報告がこの結論を裏付けています<b11>  </b11>出典を参照<b12><b20><b30><b40>[</b40>17<b41>]</b41></b30></b20></b12>。',
@@ -292,6 +302,7 @@
       contrastiveNegation: '価格は50%ではなく15%下がりました。パスワードは絶対に他人と共有しないでください。',
       allCapsNegation: '警告：更新中はデバイスの電源を抜かないでください。永久的なデータ損失が発生します。',
       domCommaPrice: 'Windows 11 で <b10>GitHub アプリ</b10>を開き、月額 <b11>$7.50</b11> を支払います。',
+      negatedFlights: '12便のうち3便だけが遅延しませんでした。',
     },
     ko: {
       domCitation: '서로 다른 거리에서 발생한<b10>  </b10>여러 사건에 대한 보고서가 이 결론을 뒷받침합니다<b11>  </b11>출처 참조<b12><b20><b30><b40>[</b40>17<b41>]</b41></b30></b20></b12>.',
@@ -307,6 +318,7 @@
       contrastiveNegation: '가격은 50%가 아니라 15% 하락했습니다. 비밀번호를 절대 공유하지 마세요.',
       allCapsNegation: '경고: 업데이트하는 동안 장치의 플러그를 뽑지 마세요. 영구적인 데이터 손실이 발생합니다.',
       domCommaPrice: 'Windows 11에서 <b10>GitHub 앱</b10>을 열고 매월 <b11>$7.50</b11>를 결제하세요.',
+      negatedFlights: '12편의 항공편 중 3편만 지연되지 않았습니다.',
     },
     ar: {
       domCitation: 'تؤكد تقارير مختلفة حول<b10>  </b10>عدة حوادث في شوارع مختلفة هذا الاستنتاج<b11>  </b11>وفقاً للمصدر<b12><b20><b30><b40>[</b40>17<b41>]</b41></b30></b20></b12>.',
@@ -322,6 +334,7 @@
       contrastiveNegation: 'انخفض السعر بنسبة 15% وليس 50%. لا تشارك كلمة المرور الخاصة بك أبداً.',
       allCapsNegation: 'تحذير: لا تفصل الجهاز أثناء التحديث، وإلا سيحدث فقدان دائم للبيانات.',
       domCommaPrice: 'افتح <b10>GitHub Apps</b10> على Windows 11 مقابل <b11>$7.50</b11> شهرياً.',
+      negatedFlights: 'لم تتأخر 3 فقط من أصل 12 رحلة.',
     },
     nl: {
       domCitation: 'Verschillende rapporten over<b10>  </b10>meerdere incidenten bevestigen deze conclusie<b11>  </b11>volgens de bron<b12><b20><b30><b40>[</b40>17<b41>]</b41></b30></b20></b12>.',
@@ -337,6 +350,7 @@
       contrastiveNegation: 'De prijs daalde met 15%, niet met 50%. Deel nooit uw wachtwoord.',
       allCapsNegation: 'Waarschuwing: Koppel het apparaat NIET los tijdens het updaten, anders treedt er permanent gegevensverlies op.',
       domCommaPrice: 'Open <b10>GitHub Apps</b10> op Windows 11 voor <b11>$7.50</b11>/maand.',
+      negatedFlights: 'Slechts 3 van de 12 vluchten waren niet vertraagd.',
     },
     sv: {
       domCitation: 'Flera rapporter om<b10>  </b10>händelser på olika gator bekräftar slutsatsen<b11>  </b11>enligt källan<b12><b20><b30><b40>[</b40>17<b41>]</b41></b30></b20></b12>.',
@@ -352,6 +366,7 @@
       contrastiveNegation: 'Priset sjönk med 15 %, inte 50 %. Dela aldrig ditt lösenord.',
       allCapsNegation: 'Varning: Koppla INTE ur enheten under uppdateringen, annars kommer permanent dataförlust att inträffa.',
       domCommaPrice: 'Öppna <b10>GitHub Apps</b10> på Windows 11 för <b11>$7.50</b11>/månad.',
+      negatedFlights: 'Endast 3 av de 12 flygen var inte försenade.',
     },
     id: {
       domCitation: 'Berbagai laporan tentang<b10>  </b10>beberapa kejadian mengonfirmasi kesimpulan ini<b11>  </b11>menurut sumber<b12><b20><b30><b40>[</b40>17<b41>]</b41></b30></b20></b12>.',
@@ -367,6 +382,7 @@
       contrastiveNegation: 'Harga turun 15%, bukan 50%. Jangan pernah membagikan kata sandi Anda.',
       allCapsNegation: 'Peringatan: JANGAN cabut perangkat saat memperbarui, atau akan terjadi kehilangan data permanen.',
       domCommaPrice: 'Buka <b10>GitHub Apps</b10> di Windows 11 seharga <b11>$7.50</b11>/bulan.',
+      negatedFlights: 'Hanya 3 dari 12 penerbangan yang tidak mengalami penundaan.',
     },
     cs: {
       domCitation: 'Různé zprávy o<b10>  </b10>několika událostech potvrzují tento závěr<b11>  </b11>podle zdroje<b12><b20><b30><b40>[</b40>17<b41>]</b41></b30></b20></b12>.',
@@ -382,7 +398,15 @@
       contrastiveNegation: 'Cena klesla o 15 %, nikoli o 50 %. Nikdy nesdílejte své heslo.',
       allCapsNegation: 'Varování: Během aktualizace NEODPOJUJTE zařízení, protože dojde k trvalé ztrátě dat.',
       domCommaPrice: 'Otevřete <b10>GitHub Apps</b10> ve Windows 11 za <b11>$7.50</b11>/měsíc.',
+      negatedFlights: 'Pouze 3 z 12 letů neměly zpoždění.',
     },
+    // Sparse reverse templates: add targeted native repros for any language in
+    // 1 line without duplicating all 14 sentences across 30+ languages.
+    he: { negatedFlights: 'רק 3 מתוך 12 הטיסות לא התעכבו.' },
+    fa: { negatedFlights: 'تنها 3 پرواز از 12 پرواز به تاخیر نیفتاد.' },
+    ta: { negatedFlights: '12 விமானங்களில் 3 விமானங்கள் மட்டுமே தாமதமாகவில்லை.' },
+    sw: { negatedFlights: 'Ndege 3 tu kati ya 12 hazikucheleweshwa.' },
+    uz: { negatedFlights: '12 reysdan faqat 3 tasi kechiktirilmadi.' },
   };
 
   function getReverseCases(source, target = 'en') {
@@ -390,8 +414,12 @@
         typeof target !== 'string' || !target.trim() || source === target) {
       throw new Error(`Unsupported reverse/pivot pair: ${source} -> ${target}`);
     }
-    const normSource = normalizeTargetLang(source);
-    const tpl = reverseTemplates[normSource] || reverseTemplates.es;
+    const rawSource = source.toLowerCase();
+    const normSource = normalizeTargetLang(rawSource);
+    const tpl = rawSource === 'zh-hant'
+      ? { ...reverseTemplates['zh-hans'], ...reverseTemplates['zh-hant'] }
+      : (reverseTemplates[rawSource] || reverseTemplates[normSource] || reverseTemplates.es);
+    const casePrefix = reverseTemplates[rawSource] ? rawSource : normSource;
     const toEn = target === 'en';
     const specs = [
       {name: 'dom-whitespace-citation', id: 'marker_content',
@@ -467,10 +495,16 @@
         exactTokens: ['GitHub'],
         mustNotContain: toEn ? ['</b10>，', '</b10> ，'] : [],
         expectedInvariant: 'Preserve inline <b10>/<b11> tags, GitHub, Windows 11, and $7.50 without leaking full-width CJK punctuation (，) after closing tags.'},
+      {name: 'negated-flight-count', id: 'meaning',
+        source: tpl.negatedFlights,
+        mustPreserve: ['3', '12'],
+        mustContainAny: toEn ? ['not', "weren't", 'weren’t', 'never', 'undelayed', 'without delay'] : [],
+        mustNotContain: toEn ? ['12 of the 3', '12 out of 3', '12 of 3'] : [],
+        expectedInvariant: 'Preserve negation (were not delayed) and subset order (3 of 12 flights, not 12 of 3) on reverse or pivot translation.'},
     ];
-    return specs.map(({name, ...spec}) => ({
+    return specs.filter(spec => typeof spec.source === 'string' && spec.source.length > 0).map(({name, ...spec}) => ({
       ...spec,
-      caseId: `reverse:${normSource}:${name}`,
+      caseId: `reverse:${casePrefix}:${name}`,
       sourceLanguage: source,
       lang: target,
       ...(spec.mustPreserve?.length ? {mustPreserve: [...spec.mustPreserve]} : {}),
@@ -494,6 +528,8 @@
       ...(spec.reviewTopics ? {reviewTopics: [...spec.reviewTopics]} : {}),
       ...(spec.minNewlines ? {minNewlines: spec.minNewlines} : {}),
       ...(spec.minTabs ? {minTabs: spec.minTabs} : {}),
+      ...(spec.maxLength ? {maxLength: spec.maxLength} : {}),
+      ...(spec.requireStreamingParity ? {requireStreamingParity: spec.requireStreamingParity} : {}),
     }));
   }
 
@@ -721,6 +757,11 @@
       ko: /달러|불|USD|\$/u, ar: /دولار|USD|\$/u, hi: /डॉलर|USD|\$/u,
     };
     if (!correct[lang]) {
+      const genericBillionRe = /(?<![\d.,])30\s*(?:[$€£¥]\s*)?(?:billion|milliards?|milliarden|milyar|miliar|miliard\w*|miljard\w*|миллиард\w*|млрд|мільярд\w*)(?!\p{L})/iu;
+      const has154Billion = /(?<![\d.,])154\s*(?:[$€£¥]\s*)?(?:billion|milliards?|milliarden|milyar|miliar|miliard\w*|miljard\w*|миллиард\w*|млрд|мільярд\w*)(?!\p{L})/iu;
+      if (isMarketCap && genericBillionRe.test(output) && !has154Billion.test(output)) {
+        failures.push('budget_wrong_magnitude');
+      }
       review.push('budget_magnitude_unrecognized_needs_review');
       return;
     }
@@ -861,6 +902,33 @@
           failures.push('datetime_time_corrupted_or_detached');
         }
         review.push('March15_2025_1430_date_time_values_and_roles_need_review');
+        break;
+      }
+      case 'negated_subset': {
+        // Detect subset-denominator swaps (e.g. "12 of the 3", "3 uçuştan sadece 12", "3便のうち12便").
+        const invertedSubset =
+          /(?<!\d)12\s+(?:of|out of|de|sur|von|van|av|di|z|из|з)\s+(?:(?:the|los|las|les|den|de|dei|degli)\s+)?3(?!\d)/iu.test(text) ||
+          /(?<!\d)3\s+\p{L}+\s+(?:sadece\s+|yalnızca\s+|faqat\s+)?12(?!\d)/iu.test(text) ||
+          /(?<!\d)3\s*(?:個|个|便|편)[^.。!?\n]{0,12}12\s*(?:個|个|便|편)/u.test(text);
+        if (invertedSubset) {
+          failures.push('subset_numbers_inverted');
+        }
+        const negPatterns = {
+          es: /\bno\b|\bsin\s+retras/iu, fr: /\bne\b|\bn['’]|\bpas\b|\bsans\s+retard/iu,
+          de: /\bnicht\b|\bkeine?\b|\bohne\s+verspät/iu, it: /\bnon\b|\bsenza\s+ritard/iu,
+          pt: /\bnão\b|\bsem\s+atras/iu, nl: /\bniet\b|\bgeen\b|\bzonder\s+vertrag/iu,
+          sv: /\binte\b|\binga\b|\butan\s+försen/iu, id: /\btidak\b|\btanpa\b/iu,
+          cs: /\bne|\bbez\s+zpožd/iu, pl: /\bnie\b|\bbez\s+opóźn/iu,
+          tr: /me(?:di|miş)\b|madı\b|değil|gecikmesiz/iu, uz: /ma(?:di|gan)\b|emas/iu,
+          ru: /\bне\b|\bбез\s+задерж/iu, uk: /\bне\b|\bбез\s+затрим/iu,
+          ja: /ません|なかっ|ない|遅延なし/u, 'zh-hans': /没|未|不|無|无/u,
+          ko: /않|아니|없/u, ar: /\bلم\b|\bلا\b|\bما\b|\bغير\b|\bدون\b/u,
+          he: /\bלא\b|\bללא\b/u, hi: /नहीं|बिना/u,
+        };
+        if (negPatterns[lang] && !negPatterns[lang].test(text)) {
+          failures.push('negation_dropped');
+        }
+        review.push('subset_3_of_12_and_not_delayed_polarity_need_review');
         break;
       }
       case 'identity':

@@ -16,7 +16,7 @@ function spec(target, name) {
 test('UMD exposes version1 and identical stable twenty-five-case multilingual public corpora', () => {
   const context = {};
   vm.runInNewContext(fs.readFileSync(require.resolve('./regressions.js'), 'utf8'), context, {timeout: 1000});
-  assert.equal(context.QualityRegressions.VERSION, '2');
+  assert.equal(context.QualityRegressions.VERSION, '3');
   const ids = regressions.getCases('es').map(row => row.caseId);
   for (const target of ['es', 'ja', 'zh-hans']) {
     const cases = regressions.getCases(target);
@@ -49,8 +49,11 @@ test('UMD exposes version1 and identical stable twenty-five-case multilingual pu
     assert.ok(spec(target, 'rtl-negative-temperature').mustNotContain.includes('--15'));
     assert.ok(spec(target, 'windows-path-and-mention').exactTokens.includes('@MicrosoftEdge'));
     assert.ok(spec(target, 'elongated-repetition-guard').source.includes('yooooooooooo'));
+    assert.equal(spec(target, 'elongated-repetition-guard').maxLength, 48);
+    assert.equal(spec(target, 'streaming-abbreviation-split').requireStreamingParity, true);
     assert.ok(spec(target, 'meeting-timezone-repetition').mustPreserve.includes('882-8080'));
     assert.ok(spec(target, 'negated-flight-count').mustPreserve.includes('12'));
+    assert.equal(spec(target, 'negated-flight-count').regressionRule, 'negated_subset');
     assert.deepEqual(cases.slice(-3).map(row => row.exactTokens[0]), ['Б', 'Ԁ', 'É']);
   }
   const altered = regressions.getCases('es');
@@ -59,12 +62,12 @@ test('UMD exposes version1 and identical stable twenty-five-case multilingual pu
   assert.equal(regressions.getCases('fr').length, 47);
   assert.equal(regressions.getCases('zh-hant').length, 47);
   const revZh = regressions.getReverseCases('zh-hans', 'en');
-  assert.equal(revZh.length, 13);
+  assert.equal(revZh.length, 14);
   assert.ok(revZh.every(row => row.sourceLanguage === 'zh-hans' && row.lang === 'en' && row.expectedInvariant));
   assert.ok(revZh.find(row => row.caseId === 'reverse:zh-hans:billion-scale').mustNotContain.includes('420 billion'));
   assert.ok(revZh.find(row => row.caseId === 'reverse:zh-hans:dom-cjk-comma-and-price').mustNotContain.includes('</b10>，'));
   const revDe = regressions.getReverseCases('de', 'en');
-  assert.equal(revDe.length, 13);
+  assert.equal(revDe.length, 14);
   const deSafety = revDe.find(row => row.caseId === 'reverse:de:allcaps-safety-negation');
   assert.ok(deSafety.mustNotContain.includes('NICHT'));
   assert.ok(deSafety.mustNotContain.includes('PAS'));
@@ -75,11 +78,30 @@ test('UMD exposes version1 and identical stable twenty-five-case multilingual pu
   assert.equal(checks.evaluate(deContrast, 'The price dropped by 15%, not 50%. Do not delete your account.').pass, true);
   for (const src of ['ar', 'nl', 'sv', 'id', 'cs']) {
     const rev = regressions.getReverseCases(src, 'en');
-    assert.equal(rev.length, 13);
+    assert.equal(rev.length, 14);
     assert.ok(rev.every(row => row.sourceLanguage === src && row.lang === 'en'));
   }
+  // Sparse reverse templates (he, fa, ta, sw, uz) emit only defined native cases and catch dropped negation
+  for (const src of ['he', 'fa', 'ta', 'sw', 'uz']) {
+    const rev = regressions.getReverseCases(src, 'en');
+    assert.equal(rev.length, 1);
+    assert.equal(rev[0].caseId, `reverse:${src}:negated-flight-count`);
+    assert.equal(checks.evaluate(rev[0], 'Only 3 of the 12 flights were delayed.').pass, false);
+    assert.equal(checks.evaluate(rev[0], 'Only 3 of the 12 flights were not delayed.').pass, true);
+  }
+  const revZht = regressions.getReverseCases('zh-hant', 'en');
+  assert.equal(revZht.length, 14);
+  const zhtFlights = revZht.find(r => r.caseId === 'reverse:zh-hant:negated-flight-count');
+  assert.equal(checks.evaluate(zhtFlights, 'Only 12 out of 3 flights were not delayed.').pass, false);
+  assert.equal(checks.evaluate(zhtFlights, 'Only 3 out of 12 flights were not delayed.').pass, true);
+  // Forward negated_subset catches Turkish 3 <-> 12 swap and generic budget catches Uzbek 30 <-> 154 milliard swap
+  const trFlight = regressions.getCases('tr').find(r => r.caseId === 'focused:negated-flight-count');
+  assert.equal(checks.evaluate(trFlight, '3 uçuştan sadece 12 uçuş ertelenmedi.').pass, false);
+  assert.equal(checks.evaluate(trFlight, '12 uçuştan sadece 3 uçuş ertelenmedi.').pass, true);
+  const uzMarketCap = regressions.getCases('uz').find(r => r.caseId === 'focused:market-cap-subscription');
+  assert.equal(checks.evaluate(uzMarketCap, "Microsoft $ 154 oylik AI obunasini e'lon qilgandan so'ng $ 30 milliard dollarlik bozor kapitaliga qo'shildi.").pass, false);
   const pivotEsJa = regressions.getReverseCases('es', 'ja');
-  assert.equal(pivotEsJa.length, 13);
+  assert.equal(pivotEsJa.length, 14);
   assert.ok(pivotEsJa.every(row => row.sourceLanguage === 'es' && row.lang === 'ja'));
   const pivotRange = pivotEsJa.find(row => row.caseId === 'reverse:es:shared-scale-range');
   assert.ok(pivotRange.allowedTokens['150'].includes('1億5,000万'));

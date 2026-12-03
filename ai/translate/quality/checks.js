@@ -1,11 +1,60 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '7';
+  const VERSION = '8';
   const regressions = root.QualityRegressions || (typeof module !== 'undefined' ? require('./regressions.js') : null);
   const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const stripBidiAndNormalizeMinus = value =>
     String(value).replace(/[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/gu, '').replace(/\u2212/gu, '-');
+
+  // Distinctive non-Latin scripts: 2+ consecutive characters of an unexpected
+  // script absent from `source` indicate a cross-language model leak (e.g.
+  // Japanese Kana in `en->ko`, Tibetan in `en->tr`, Myanmar in `en->vi`).
+  const SCRIPT_ALLOWLISTS = [
+    { name: 'Tibetan', re: /\p{Script=Tibetan}{2,}/u, langs: ['bo', 'dz'] },
+    { name: 'Myanmar', re: /\p{Script=Myanmar}{2,}/u, langs: ['my'] },
+    { name: 'JapaneseKana', re: /[\p{Script=Hiragana}\p{Script=Katakana}]{2,}/u, langs: ['ja'] },
+    { name: 'Hangul', re: /\p{Script=Hangul}{2,}/u, langs: ['ko'] },
+    { name: 'Thai', re: /\p{Script=Thai}{2,}/u, langs: ['th'] },
+    { name: 'Lao', re: /\p{Script=Lao}{2,}/u, langs: ['lo'] },
+    { name: 'Khmer', re: /\p{Script=Khmer}{2,}/u, langs: ['km'] },
+    { name: 'Sinhala', re: /\p{Script=Sinhala}{2,}/u, langs: ['si'] },
+    { name: 'Georgian', re: /\p{Script=Georgian}{2,}/u, langs: ['ka'] },
+    { name: 'Armenian', re: /\p{Script=Armenian}{2,}/u, langs: ['hy'] },
+    { name: 'Ethiopic', re: /\p{Script=Ethiopic}{2,}/u, langs: ['am', 'ti'] },
+    { name: 'Hebrew', re: /\p{Script=Hebrew}{2,}/u, langs: ['he', 'iw', 'yi'] },
+    { name: 'Greek', re: /\p{Script=Greek}{2,}/u, langs: ['el'] },
+    { name: 'Arabic', re: /\p{Script=Arabic}{2,}/u, langs: ['ar', 'fa', 'prs', 'ps', 'ur', 'ug', 'sd', 'ks', 'ku'] },
+    { name: 'Devanagari', re: /\p{Script=Devanagari}{2,}/u, langs: ['hi', 'mr', 'ne', 'sa', 'kok', 'gom', 'mai', 'bho', 'mag', 'awa', 'brx', 'doi', 'hne'] },
+    { name: 'Cyrillic', re: /\p{Script=Cyrillic}{2,}/u, langs: ['ru', 'uk', 'bg', 'be', 'sr', 'mk', 'kk', 'ky', 'tg', 'tt', 'ba', 'cv', 'ce', 'mn'] },
+  ];
+
+  function detectUnexpectedScripts(source, output, targetLang) {
+    if (typeof targetLang !== 'string' || !targetLang.trim()) return [];
+    const baseLang = targetLang.toLowerCase().split('-')[0];
+    const fullLang = targetLang.toLowerCase();
+    const leaked = [];
+    for (const entry of SCRIPT_ALLOWLISTS) {
+      if (entry.langs.includes(baseLang) || entry.langs.includes(fullLang)) continue;
+      if (fullLang === 'sr-latn' && entry.name === 'Cyrillic') {
+        // Serbian Latin must not emit Cyrillic
+      } else if (baseLang === 'sr' && entry.name === 'Cyrillic') {
+        continue;
+      }
+      if (entry.re.test(output) && !entry.re.test(source)) {
+        leaked.push(entry.name);
+      }
+    }
+    return leaked;
+  }
+
+  function countTranslatableProseWords(text) {
+    const stripped = String(text)
+      .replace(/`[^`]*`/g, ' ')
+      .replace(/<\/?[a-z]+\d*>/gi, ' ')
+      .replace(/https?:\/\/\S+|\/\S+|[\w.+-]+@[\w.-]+|[A-Za-z]:\\\S+|--[\w-]+(?:=\S+)?|[@#][\w-]+/g, ' ');
+    return (stripped.match(/\p{L}{2,}/gu) || []).length;
+  }
 
   function nonOverlappingOccurrences(text, variants) {
     const unique = [...new Set(variants.filter(Boolean))].sort((a, b) => b.length - a.length);
@@ -147,9 +196,24 @@
         failures.push('tab_structure_lost');
       }
     }
+    if (Number.isInteger(test.maxLength) && test.maxLength > 0 && output.length > test.maxLength) {
+      failures.push('max_length_exceeded');
+    }
+
+    const leakedScripts = detectUnexpectedScripts(source, output, test.lang);
+    if (leakedScripts.length > 0) {
+      failures.push(`unexpected_script_leak: ${leakedScripts.join(', ')}`);
+    }
 
     const opaqueOnly = /^\s*[\d\s.,%+\-]+\s*$/.test(source) || /^\s*(?:https?:\/\/\S+|[\w.+-]+@[\w.-]+)\s*$/i.test(source);
-    if (output.trim() === source.trim() && !opaqueOnly) review.push('unchanged_source');
+    if (output.trim() === source.trim() && !opaqueOnly) {
+      review.push('unchanged_source');
+      const crossLanguage = typeof test.lang === 'string' && typeof test.sourceLanguage === 'string' &&
+        test.lang.toLowerCase().split('-')[0] !== test.sourceLanguage.toLowerCase().split('-')[0];
+      if (crossLanguage && countTranslatableProseWords(source) >= 3) {
+        failures.push('unchanged_source');
+      }
+    }
     if (output.length > Math.max(160, source.length * 4)) review.push('excessive_expansion');
     if (output.length > Math.max(200, source.length * 8)) failures.push('runaway_expansion');
     const longCharRunRe = /(.)\1{15,}/u;
@@ -248,6 +312,18 @@
           throw new Error(`Invalid minTabs in ${test.caseId}`);
         }
         result.minTabs = test.minTabs;
+      }
+      if (test.maxLength !== undefined) {
+        if (!Number.isInteger(test.maxLength) || test.maxLength < 1) {
+          throw new Error(`Invalid maxLength in ${test.caseId}`);
+        }
+        result.maxLength = test.maxLength;
+      }
+      if (test.requireStreamingParity !== undefined) {
+        if (typeof test.requireStreamingParity !== 'boolean') {
+          throw new Error(`Invalid requireStreamingParity in ${test.caseId}`);
+        }
+        result.requireStreamingParity = test.requireStreamingParity;
       }
       for (const field of ['mustPreserve', 'mustNotContain', 'mustContainAny', 'exactTokens', 'reviewTopics', 'acceptedOutputs']) {
         if (test[field] !== undefined) {

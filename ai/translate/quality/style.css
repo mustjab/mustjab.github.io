@@ -473,6 +473,11 @@
   vertical-align: top;
 }
 
+.test-log.filter-issues .log-entry:not(.log-error) {
+  display: none;
+}
+
+
 .issue-examples tr:last-child td {
   border-bottom: none;
 }
