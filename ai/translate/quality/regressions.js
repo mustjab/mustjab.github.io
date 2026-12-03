@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '1';
+  const VERSION = '2';
   const rules = Object.freeze([
     'departments', 'departments14', 'passages', 'identity', 'discount', 'decrease',
     'datetime', 'message', 'budget', 'bank', 'idiom', 'fields',
@@ -453,12 +453,14 @@
       {name: 'contrastive-negation', id: 'percentage_meaning',
         source: tpl.contrastiveNegation,
         mustPreserve: ['15', '50'],
-        mustNotContain: toEn ? ['50% instead of 15%', '50 percent instead of 15', '50% rather than 15%'] : [],
+        mustContainAny: toEn ? ['not', "don't", 'don’t', 'never', 'instead of', 'rather than'] : [],
+        mustNotContain: toEn ? ['50%, not 15%', '50 %, not 15 %', '50% not 15%', '50% instead of 15%', '50 percent instead of 15', '50% rather than 15%'] : [],
         expectedInvariant: 'Preserve contrastive negation (dropped by 15%, not 50%) without inverting the negated percentage on reverse or 2-hop pivot translation.'},
       {name: 'allcaps-safety-negation', id: 'meaning',
         source: tpl.allCapsNegation,
-        mustNotContain: toEn ? ['NICHT', 'NIET', 'INTE', 'JANGAN', 'NEODPOJUJTE'] : [],
-        expectedInvariant: 'Translate ALL-CAPS negation words (NICHT, NIET, INTE, JANGAN, NEODPOJUJTE) into the target language rather than leaving them untranslated in safety warnings.'},
+        mustContainAny: toEn ? ['not', "don't", 'don’t', 'never'] : [],
+        mustNotContain: toEn ? ['NICHT', 'NIET', 'INTE', 'JANGAN', 'NEODPOJUJTE', 'PAS'] : [],
+        expectedInvariant: 'Translate ALL-CAPS negation words (NICHT, NIET, INTE, JANGAN, NEODPOJUJTE, PAS) into the target language rather than leaving them untranslated or dropping negation in safety warnings.'},
       {name: 'dom-cjk-comma-and-price', id: 'marker_content',
         source: tpl.domCommaPrice,
         mustPreserve: ['GitHub', '11', '7.50'],
@@ -472,6 +474,7 @@
       sourceLanguage: source,
       lang: target,
       ...(spec.mustPreserve?.length ? {mustPreserve: [...spec.mustPreserve]} : {}),
+      ...(spec.mustContainAny?.length ? {mustContainAny: [...spec.mustContainAny]} : {}),
       ...(spec.allowedTokens ? {allowedTokens: structuredClone(spec.allowedTokens)} : {}),
       ...(spec.exactTokens?.length ? {exactTokens: [...spec.exactTokens]} : {}),
       ...(spec.mustNotContain?.length ? {mustNotContain: [...spec.mustNotContain]} : {}),

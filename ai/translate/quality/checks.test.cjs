@@ -185,10 +185,29 @@ test('focused imports retain trusted rule/invariant metadata but reject unknown 
   assert.deepEqual(imported.map(row => row.regressionRule), source.cases.map(row => row.regressionRule));
   assert.equal(checks.evaluate({ source: 'Line 1\u00a0\nLine 2', minNewlines: 1 }, 'Línea 1\nLínea 2').pass, true);
   assert.ok(checks.evaluate({ source: 'Line 1\u00a0\nLine 2', minNewlines: 1 }, 'Línea 1 Línea 2').failures.includes('newline_structure_lost'));
-  assert.equal(checks.evaluate({ source: 'Col1\tCol2\tCol3', minTabs: 2 }, 'C1\tC2\tC3').pass, true);
+  assert.equal(checks.evaluate({ source: 'Col1\tCol2\t3', minTabs: 2 }, 'C1\tC2\t3').pass, true);
   assert.ok(checks.evaluate({ source: 'Col1\tCol2\tCol3', minTabs: 2 }, 'C1 C2 C3').failures.includes('tab_structure_lost'));
-  assert.ok(checks.evaluate({ source: 'The meeting was moved to Friday.' },
-    'Зустріч було перенесено перенесено перенесено на пʼятницю.').review.includes('repeated_phrase'));
+  const wordLoop = checks.evaluate({ source: 'The meeting was moved to Friday.' },
+    'Зустріч було перенесено перенесено перенесено на пʼятницю.');
+  assert.equal(wordLoop.pass, false);
+  assert.ok(wordLoop.failures.includes('repeated_phrase'));
+  assert.ok(wordLoop.review.includes('repeated_phrase'));
+  const charLoop = checks.evaluate({ source: 'yooooooooooo' }, 'y' + 'o'.repeat(40));
+  assert.equal(charLoop.pass, false);
+  assert.ok(charLoop.failures.includes('repeated_characters'));
+  const rtlDoubleMinus = checks.evaluate(
+    { source: 'Temperature: -15°C', lang: 'ar', mustPreserve: ['-15'], mustNotContain: ['--15'] },
+    'درجة الحرارة: -\u200e-\u0661\u0665°C',
+    value => String(value).replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660))
+  );
+  assert.equal(rtlDoubleMinus.pass, false);
+  assert.ok(rtlDoubleMinus.failures.includes('forbidden_content'));
+  const rtlSingleMinus = checks.evaluate(
+    { source: 'Temperature: -15°C', lang: 'ar', mustPreserve: ['-15'], mustNotContain: ['--15'] },
+    'درجة الحرارة: \u200e−\u0661\u0665°C',
+    value => String(value).replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660))
+  );
+  assert.equal(rtlSingleMinus.pass, true);
   assert.throws(() => checks.importCorpus({ ...source,
     cases: [{ ...source.cases[0], minTabs: -1 }] }), /Invalid minTabs/);
   assert.throws(() => checks.importCorpus({ ...source,

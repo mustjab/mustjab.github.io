@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const regressions = require('./regressions.js');
+const checks = require('./checks.js');
 
 function spec(target, name) {
   const row = regressions.getCases(target).find(item => item.caseId === `focused:${name}`);
@@ -15,7 +16,7 @@ function spec(target, name) {
 test('UMD exposes version1 and identical stable twenty-five-case multilingual public corpora', () => {
   const context = {};
   vm.runInNewContext(fs.readFileSync(require.resolve('./regressions.js'), 'utf8'), context, {timeout: 1000});
-  assert.equal(context.QualityRegressions.VERSION, '1');
+  assert.equal(context.QualityRegressions.VERSION, '2');
   const ids = regressions.getCases('es').map(row => row.caseId);
   for (const target of ['es', 'ja', 'zh-hans']) {
     const cases = regressions.getCases(target);
@@ -64,7 +65,14 @@ test('UMD exposes version1 and identical stable twenty-five-case multilingual pu
   assert.ok(revZh.find(row => row.caseId === 'reverse:zh-hans:dom-cjk-comma-and-price').mustNotContain.includes('</b10>，'));
   const revDe = regressions.getReverseCases('de', 'en');
   assert.equal(revDe.length, 13);
-  assert.ok(revDe.find(row => row.caseId === 'reverse:de:allcaps-safety-negation').mustNotContain.includes('NICHT'));
+  const deSafety = revDe.find(row => row.caseId === 'reverse:de:allcaps-safety-negation');
+  assert.ok(deSafety.mustNotContain.includes('NICHT'));
+  assert.ok(deSafety.mustNotContain.includes('PAS'));
+  assert.equal(checks.evaluate(deSafety, 'Warning: unplug the device during the update, or permanent data loss will occur.').pass, false);
+  assert.equal(checks.evaluate(deSafety, 'Warning: Do not unplug the device during the update, or permanent data loss will occur.').pass, true);
+  const deContrast = revDe.find(row => row.caseId === 'reverse:de:contrastive-negation');
+  assert.equal(checks.evaluate(deContrast, 'The price dropped by 50%, not 15%. Never delete your account.').pass, false);
+  assert.equal(checks.evaluate(deContrast, 'The price dropped by 15%, not 50%. Do not delete your account.').pass, true);
   for (const src of ['ar', 'nl', 'sv', 'id', 'cs']) {
     const rev = regressions.getReverseCases(src, 'en');
     assert.equal(rev.length, 13);

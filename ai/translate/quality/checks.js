@@ -1,9 +1,11 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '6';
+  const VERSION = '7';
   const regressions = root.QualityRegressions || (typeof module !== 'undefined' ? require('./regressions.js') : null);
   const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const stripBidiAndNormalizeMinus = value =>
+    String(value).replace(/[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/gu, '').replace(/\u2212/gu, '-');
 
   function nonOverlappingOccurrences(text, variants) {
     const unique = [...new Set(variants.filter(Boolean))].sort((a, b) => b.length - a.length);
@@ -109,12 +111,27 @@
       const count = nonOverlappingOccurrences(output, variants);
       const expected = Math.max(1, occurrences(source, token));
       const exact = opaqueTokens.includes(token) || (test.exactTokens || []).includes(token);
-      const normalizedCount = count || (exact ? 0 : occurrences(normalize(output, test.lang), normalize(token, test.lang)));
+      const normOut = stripBidiAndNormalizeMinus(normalize(output, test.lang));
+      const normTok = stripBidiAndNormalizeMinus(normalize(token, test.lang));
+      const normalizedCount = count || (exact ? 0 : occurrences(normOut, normTok));
       if (normalizedCount < expected) missing.push(token);
       if (normalizedCount > expected) failures.push(`duplicated_token: ${token}`);
     }
+    const normalizedForbiddenOut = stripBidiAndNormalizeMinus(normalize(output, test.lang));
     for (const token of test.mustNotContain || []) {
-      if (occurrences(output, token)) forbidden.push(token);
+      const normalizedToken = stripBidiAndNormalizeMinus(normalize(token, test.lang));
+      if (occurrences(output, token) ||
+          (normalizedToken && occurrences(normalizedForbiddenOut, normalizedToken))) {
+        forbidden.push(token);
+      }
+    }
+    if (Array.isArray(test.mustContainAny) && test.mustContainAny.length > 0) {
+      const lowerOut = stripBidiAndNormalizeMinus(output).toLowerCase();
+      const matched = test.mustContainAny.some(token =>
+        occurrences(lowerOut, stripBidiAndNormalizeMinus(token).toLowerCase()) > 0);
+      if (!matched) {
+        missing.push(test.mustContainAny.join(' | '));
+      }
     }
     if (missing.length) failures.push('required_token_missing');
     if (forbidden.length) failures.push('forbidden_content');
@@ -134,15 +151,22 @@
     const opaqueOnly = /^\s*[\d\s.,%+\-]+\s*$/.test(source) || /^\s*(?:https?:\/\/\S+|[\w.+-]+@[\w.-]+)\s*$/i.test(source);
     if (output.trim() === source.trim() && !opaqueOnly) review.push('unchanged_source');
     if (output.length > Math.max(160, source.length * 4)) review.push('excessive_expansion');
-    if (/(.)\1{15,}/u.test(output)) review.push('repeated_characters');
+    if (output.length > Math.max(200, source.length * 8)) failures.push('runaway_expansion');
+    const longCharRunRe = /(.)\1{15,}/u;
+    if (longCharRunRe.test(output)) {
+      review.push('repeated_characters');
+      if (!longCharRunRe.test(source)) failures.push('repeated_characters');
+    }
     const words = output.match(/[\p{L}\p{N}]+/gu) || [];
     const trigrams = new Map();
     for (let index = 0; index + 2 < words.length; index++) {
       const gram = words.slice(index, index + 3).join(' ');
       trigrams.set(gram, (trigrams.get(gram) || 0) + 1);
     }
-    const consecutiveWordRepeat = /(\p{L}{3,})(?:[\s\u00a0]+\1){2,}/iu.test(output);
+    const consecutiveWordRepeatRe = /(\p{L}{3,})(?:[\s\u00a0]+\1){2,}/iu;
+    const consecutiveWordRepeat = consecutiveWordRepeatRe.test(output);
     if ([...trigrams.values()].some(count => count >= 4) || consecutiveWordRepeat) review.push('repeated_phrase');
+    if (consecutiveWordRepeat && !consecutiveWordRepeatRe.test(source)) failures.push('repeated_phrase');
     if (!/[\p{L}\p{N}]/u.test(output) && /[\p{L}\p{N}]/u.test(source)) failures.push('content_missing');
 
     const sourceNumbers = source.replace(/<[^>]*>/g, '').match(/\d+(?:[.,]\d+)*/g) || [];
@@ -225,7 +249,7 @@
         }
         result.minTabs = test.minTabs;
       }
-      for (const field of ['mustPreserve', 'mustNotContain', 'exactTokens', 'reviewTopics', 'acceptedOutputs']) {
+      for (const field of ['mustPreserve', 'mustNotContain', 'mustContainAny', 'exactTokens', 'reviewTopics', 'acceptedOutputs']) {
         if (test[field] !== undefined) {
           if (!Array.isArray(test[field]) || test[field].some(value => typeof value !== 'string' || !value)) {
             throw new Error(`Invalid ${field} in ${test.caseId}`);
