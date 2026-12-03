@@ -180,11 +180,17 @@ test('focused imports retain trusted rule/invariant metadata but reject unknown 
   const source = { schemaVersion: 1, kind: 'translation-quality-corpus',
     source: 'en', target: 'es', cases: regressions.getCases('es') };
   const imported = checks.importCorpus(source).cases;
-  assert.equal(imported.length, 38);
+  assert.equal(imported.length, 47);
   assert.ok(imported.every(row => row.regressionRule && row.expectedInvariant));
   assert.deepEqual(imported.map(row => row.regressionRule), source.cases.map(row => row.regressionRule));
   assert.equal(checks.evaluate({ source: 'Line 1\u00a0\nLine 2', minNewlines: 1 }, 'Línea 1\nLínea 2').pass, true);
   assert.ok(checks.evaluate({ source: 'Line 1\u00a0\nLine 2', minNewlines: 1 }, 'Línea 1 Línea 2').failures.includes('newline_structure_lost'));
+  assert.equal(checks.evaluate({ source: 'Col1\tCol2\tCol3', minTabs: 2 }, 'C1\tC2\tC3').pass, true);
+  assert.ok(checks.evaluate({ source: 'Col1\tCol2\tCol3', minTabs: 2 }, 'C1 C2 C3').failures.includes('tab_structure_lost'));
+  assert.ok(checks.evaluate({ source: 'The meeting was moved to Friday.' },
+    'Зустріч було перенесено перенесено перенесено на пʼятницю.').review.includes('repeated_phrase'));
+  assert.throws(() => checks.importCorpus({ ...source,
+    cases: [{ ...source.cases[0], minTabs: -1 }] }), /Invalid minTabs/);
   assert.throws(() => checks.importCorpus({ ...source,
     cases: [{ ...source.cases[0], regressionRule: 'unknown' }] }), /Invalid regression/);
   assert.throws(() => checks.importCorpus({ ...source,

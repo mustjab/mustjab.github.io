@@ -312,8 +312,8 @@ test('focused selection runs only twenty-five defect pairs and exports a compati
   await bench.runAllTests();
   assert.equal(bench.run.complete, true);
   assert.equal(bench.run.qualityCorpus.length, 0);
-  assert.equal(bench.run.corpus.length, 38);
-  assert.equal(bench.run.requests.length, 76);
+  assert.equal(bench.run.corpus.length, 47);
+  assert.equal(bench.run.requests.length, 94);
   assert.equal(bench.run.harnessVersion, '8');
   assert.equal(bench.run.validatorVersion, require('./checks.js').VERSION);
   assert.equal(elements.get('overallScore').textContent, 'N/A');
@@ -350,7 +350,7 @@ test('focused selection supports any non-English target language', async () => {
   bench.targetSelect = { close() {} };
   bench.importWarnings = [];
   bench.clearAllResults = () => { bench.run = null; };
-  assert.equal(bench.getDefectCases().length, 38);
+  assert.equal(bench.getDefectCases().length, 47);
   assert.ok(bench.getDefectCases().every(row => row.lang === 'fr'));
   bench.runTests = () => assert.fail('Focused mode must not run references');
   bench.runDefectTests = async () => {
@@ -360,7 +360,7 @@ test('focused selection supports any non-English target language', async () => {
   await bench.runAllTests();
   assert.equal(bench.run.complete, true);
   assert.equal(bench.run.target, 'fr');
-  assert.equal(bench.run.corpus.length, 38);
+  assert.equal(bench.run.corpus.length, 47);
 
   elements.set('corpusSelection', { value: 'builtin' });
   elements.set('targetLanguage', { value: 'ar' });
@@ -421,7 +421,7 @@ test('focused selection supports any non-English target language', async () => {
   assert.equal(bench.getTestMode(), 'reference');
   assert.ok(bench.getQualityDataset('zh-hans', 'en', 'reference').length >= 20);
   const revDefects = bench.getDefectCases();
-  assert.equal(revDefects.length, 10);
+  assert.equal(revDefects.length, 13);
   assert.ok(revDefects.every(row => row.sourceLanguage === 'zh-hans' && row.lang === 'en'));
   const revBillion = revDefects.find(row => row.caseId === 'reverse:zh-hans:billion-scale');
   assert.equal(bench.evaluateDefect(revBillion, 'The annual budget is $42 billion.').pass, true);
@@ -432,7 +432,7 @@ test('focused selection supports any non-English target language', async () => {
   assert.equal(bench.run.complete, true);
   assert.equal(bench.run.source, 'zh-hans');
   assert.equal(bench.run.target, 'en');
-  assert.equal(bench.run.corpus.length, 10);
+  assert.equal(bench.run.corpus.length, 13);
 
   elements.set('sourceLanguage', { value: 'en' });
   elements.set('corpusSelection', { value: 'focused' });

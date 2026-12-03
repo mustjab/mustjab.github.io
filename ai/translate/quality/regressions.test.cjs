@@ -19,7 +19,7 @@ test('UMD exposes version1 and identical stable twenty-five-case multilingual pu
   const ids = regressions.getCases('es').map(row => row.caseId);
   for (const target of ['es', 'ja', 'zh-hans']) {
     const cases = regressions.getCases(target);
-    assert.equal(cases.length, 38);
+    assert.equal(cases.length, 47);
     assert.deepEqual(cases.map(row => row.caseId), ids);
     assert(cases.every(row => row.sourceLanguage === 'en' && row.lang === target &&
       regressions.rules.includes(row.regressionRule) && row.expectedInvariant));
@@ -41,19 +41,37 @@ test('UMD exposes version1 and identical stable twenty-five-case multilingual pu
     assert.deepEqual(spec(target, 'compact-scale-vs-unit-code').exactTokens, ['4b', '12k']);
     assert.equal(spec(target, 'nbsp-newline-boundary').minNewlines, 1);
     assert.ok(spec(target, 'polysemy-game-jam').mustNotContain.includes('果酱'));
+    assert.equal(spec(target, 'tsv-tab-delimiters').minTabs, 6);
+    assert.equal(spec(target, 'single-tab-key-value').minTabs, 3);
+    assert.ok(spec(target, 'streaming-abbreviation-split').source.includes('Dr. Elena Vasquez'));
+    assert.ok(spec(target, 'markdown-inline-code').exactTokens.includes('`npm install`'));
+    assert.ok(spec(target, 'rtl-negative-temperature').mustNotContain.includes('--15'));
+    assert.ok(spec(target, 'windows-path-and-mention').exactTokens.includes('@MicrosoftEdge'));
+    assert.ok(spec(target, 'elongated-repetition-guard').source.includes('yooooooooooo'));
+    assert.ok(spec(target, 'meeting-timezone-repetition').mustPreserve.includes('882-8080'));
+    assert.ok(spec(target, 'negated-flight-count').mustPreserve.includes('12'));
     assert.deepEqual(cases.slice(-3).map(row => row.exactTokens[0]), ['Б', 'Ԁ', 'É']);
   }
   const altered = regressions.getCases('es');
   altered.find(item => item.caseId === 'focused:opaque').exactTokens[0] = 'mutated';
   assert.equal(spec('es', 'opaque').exactTokens[0], 'support@example.com');
-  assert.equal(regressions.getCases('fr').length, 38);
-  assert.equal(regressions.getCases('zh-hant').length, 38);
+  assert.equal(regressions.getCases('fr').length, 47);
+  assert.equal(regressions.getCases('zh-hant').length, 47);
   const revZh = regressions.getReverseCases('zh-hans', 'en');
-  assert.equal(revZh.length, 10);
+  assert.equal(revZh.length, 13);
   assert.ok(revZh.every(row => row.sourceLanguage === 'zh-hans' && row.lang === 'en' && row.expectedInvariant));
   assert.ok(revZh.find(row => row.caseId === 'reverse:zh-hans:billion-scale').mustNotContain.includes('420 billion'));
+  assert.ok(revZh.find(row => row.caseId === 'reverse:zh-hans:dom-cjk-comma-and-price').mustNotContain.includes('</b10>，'));
+  const revDe = regressions.getReverseCases('de', 'en');
+  assert.equal(revDe.length, 13);
+  assert.ok(revDe.find(row => row.caseId === 'reverse:de:allcaps-safety-negation').mustNotContain.includes('NICHT'));
+  for (const src of ['ar', 'nl', 'sv', 'id', 'cs']) {
+    const rev = regressions.getReverseCases(src, 'en');
+    assert.equal(rev.length, 13);
+    assert.ok(rev.every(row => row.sourceLanguage === src && row.lang === 'en'));
+  }
   const pivotEsJa = regressions.getReverseCases('es', 'ja');
-  assert.equal(pivotEsJa.length, 10);
+  assert.equal(pivotEsJa.length, 13);
   assert.ok(pivotEsJa.every(row => row.sourceLanguage === 'es' && row.lang === 'ja'));
   const pivotRange = pivotEsJa.find(row => row.caseId === 'reverse:es:shared-scale-range');
   assert.ok(pivotRange.allowedTokens['150'].includes('1億5,000万'));

@@ -124,6 +124,12 @@
         failures.push('newline_structure_lost');
       }
     }
+    if (Number.isInteger(test.minTabs) && test.minTabs > 0) {
+      const tabCount = (output.match(/\t/g) || []).length;
+      if (tabCount < test.minTabs) {
+        failures.push('tab_structure_lost');
+      }
+    }
 
     const opaqueOnly = /^\s*[\d\s.,%+\-]+\s*$/.test(source) || /^\s*(?:https?:\/\/\S+|[\w.+-]+@[\w.-]+)\s*$/i.test(source);
     if (output.trim() === source.trim() && !opaqueOnly) review.push('unchanged_source');
@@ -135,7 +141,8 @@
       const gram = words.slice(index, index + 3).join(' ');
       trigrams.set(gram, (trigrams.get(gram) || 0) + 1);
     }
-    if ([...trigrams.values()].some(count => count >= 4)) review.push('repeated_phrase');
+    const consecutiveWordRepeat = /(\p{L}{3,})(?:[\s\u00a0]+\1){2,}/iu.test(output);
+    if ([...trigrams.values()].some(count => count >= 4) || consecutiveWordRepeat) review.push('repeated_phrase');
     if (!/[\p{L}\p{N}]/u.test(output) && /[\p{L}\p{N}]/u.test(source)) failures.push('content_missing');
 
     const sourceNumbers = source.replace(/<[^>]*>/g, '').match(/\d+(?:[.,]\d+)*/g) || [];
@@ -211,6 +218,12 @@
           throw new Error(`Invalid minNewlines in ${test.caseId}`);
         }
         result.minNewlines = test.minNewlines;
+      }
+      if (test.minTabs !== undefined) {
+        if (!Number.isInteger(test.minTabs) || test.minTabs < 1) {
+          throw new Error(`Invalid minTabs in ${test.caseId}`);
+        }
+        result.minTabs = test.minTabs;
       }
       for (const field of ['mustPreserve', 'mustNotContain', 'exactTokens', 'reviewTopics', 'acceptedOutputs']) {
         if (test[field] !== undefined) {
