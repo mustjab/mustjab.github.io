@@ -408,7 +408,7 @@ class TranslationSpeedBenchmark {
   }
 
   setControlsDisabled(disabled) {
-    for (const id of ['runAll', 'swapLanguages', 'sourceLanguageSearch', 'targetLanguageSearch', 'runConcurrency']) {
+    for (const id of ['runAll', 'swapLanguages', 'sourceLanguageSearch', 'targetLanguageSearch', 'runConcurrency', 'runWaveSweep', 'simWaveWidth']) {
       const el = document.getElementById(id);
       if (el) el.disabled = disabled;
     }
@@ -475,6 +475,10 @@ class TranslationSpeedBenchmark {
     document.getElementById('replayStreaming').addEventListener('click', () => this.runExclusive(() => this.measureStreamingComparison()));
     document.getElementById('runPageSim').addEventListener('click', () => this.runExclusive(() => this.measurePageSimulation()));
     document.getElementById('runConcurrency').addEventListener('click', () => this.runExclusive(() => this.measureConcurrency()));
+    const runWaveSweepBtn = document.getElementById('runWaveSweep');
+    if (runWaveSweepBtn) {
+      runWaveSweepBtn.addEventListener('click', () => this.runExclusive(() => this.measureWaveSweep()));
+    }
 
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       window.addEventListener('pagehide', () => {
@@ -516,6 +520,8 @@ class TranslationSpeedBenchmark {
       document.getElementById('runAll').disabled = false;
       document.getElementById('runPageSim').disabled = false;
       document.getElementById('runConcurrency').disabled = false;
+      const runWaveSweepBtn = document.getElementById('runWaveSweep');
+      if (runWaveSweepBtn) runWaveSweepBtn.disabled = false;
     } else {
       indicator.className = 'status-indicator unavailable';
       text.textContent = 'Translation API is not available';
@@ -944,6 +950,47 @@ class TranslationSpeedBenchmark {
 
   // ── Page Simulation ───────────────────────────────────────────
 
+  static parseWaveWidth(raw) {
+    if (raw === null || raw === undefined || raw === '' || raw === 'all') return 0;
+    const parsed = Number.parseInt(String(raw), 10);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  }
+
+  // Dispatches `texts` in sequential DOM waves of `waveWidth` concurrent
+  // `Promise.all` calls (`0` = all segments in a single wave), recording both
+  // 1st-wave (first-screen) latency and normalized API ms / 1,000 chars.
+  async runPageWaves(texts, waveWidth = 0) {
+    const totalChars = texts.reduce((sum, text) => sum + text.length, 0);
+    const step = waveWidth > 0 ? waveWidth : texts.length;
+    const outputs = [];
+    let firstWaveMs = 0;
+    const overallStart = performance.now();
+    for (let offset = 0; offset < texts.length; offset += step) {
+      this.runController?.signal.throwIfAborted();
+      const slice = texts.slice(offset, offset + step);
+      const waveStart = performance.now();
+      const waveOutputs = await Promise.all(slice.map(text => this.invokeTranslate(text)));
+      const waveElapsed = performance.now() - waveStart;
+      if (offset === 0) firstWaveMs = waveElapsed;
+      outputs.push(...waveOutputs);
+    }
+    const totalMs = performance.now() - overallStart;
+    const outputChars = outputs.reduce((sum, out) => sum + countCodePoints(out), 0);
+    const msPer1k = totalChars > 0 ? (totalMs / totalChars) * 1000 : 0;
+    const cps = totalMs > 0 ? Math.round((totalChars / totalMs) * 1000) : 0;
+    const outCps = totalMs > 0 ? Math.round((outputChars / totalMs) * 1000) : 0;
+    return {
+      waveWidth: waveWidth > 0 ? waveWidth : 0,
+      totalChars,
+      totalMs,
+      firstWaveMs,
+      msPer1k,
+      cps,
+      outCps,
+      outputs,
+    };
+  }
+
   async measurePageSimulation() {
     if (!(await this.ensureTranslator())) return;
 
@@ -1023,18 +1070,25 @@ class TranslationSpeedBenchmark {
       }
 
       const totalTime = performance.now() - overallStart;
+      const simSeqMsPer1k = totalChars > 0 ? (totalTime / totalChars) * 1000 : 0;
 
       // Concurrent Full-Page Wave: mirrors real browser full-page translation
       // where heterogeneous nav/heading/short/DOM-paragraph segments overlap
-      // into dynamic batching.
-      this.showStatus('Running full-page concurrent wave...', true);
-      const concStart = performance.now();
-      const concOutputs = await Promise.all(segments.map(seg => this.invokeTranslate(seg.text)));
-      const concTime = performance.now() - concStart;
-      const concOutputChars = concOutputs.reduce((sum, out) => sum + countCodePoints(out), 0);
+      // into dynamic batching at the selected script wave width (`W`).
+      const selectedWaveWidth = TranslationSpeedBenchmark.parseWaveWidth(
+        document.getElementById('simWaveWidth')?.value
+      );
+      const waveLabel = selectedWaveWidth > 0
+        ? `Wave (W = ${selectedWaveWidth})`
+        : 'Concurrent Full-Page Wave (Promise.all)';
+      this.showStatus(`Running ${selectedWaveWidth > 0 ? `page waves (W=${selectedWaveWidth})` : 'full-page concurrent wave'}...`, true);
+      const waveRes = await this.runPageWaves(segments.map(seg => seg.text), selectedWaveWidth);
+      const concTime = waveRes.totalMs;
+      const firstWaveMs = waveRes.firstWaveMs;
+      const simConcMsPer1k = waveRes.msPer1k;
       const simOutCps = totalTime > 0 ? Math.round((seqOutputChars / totalTime) * 1000) : 0;
-      const simConcCps = concTime > 0 ? Math.round((totalChars / concTime) * 1000) : 0;
-      const simConcOutCps = concTime > 0 ? Math.round((concOutputChars / concTime) * 1000) : 0;
+      const simConcCps = waveRes.cps;
+      const simConcOutCps = waveRes.outCps;
       const simConcSpeedup = concTime > 0 ? (totalTime / concTime) : 1;
       const simConcSpeedupStr = `${simConcSpeedup.toFixed(2)}\u00d7`;
 
@@ -1100,17 +1154,26 @@ class TranslationSpeedBenchmark {
         if (el) el.textContent = String(val);
       };
       setOptText('simSeqTableTime', totalTime.toFixed(0));
+      setOptText('simSeqMsPer1k', simSeqMsPer1k.toFixed(1));
       setOptText('simSeqTableCps', simCps);
       setOptText('simOutCps', simOutCps);
+      setOptText('simWaveModeLabel', waveLabel);
+      setOptText('simFirstWaveMs', firstWaveMs.toFixed(0));
+      setOptText('simFirstWaveMirror', `${firstWaveMs.toFixed(0)} ms${selectedWaveWidth > 0 ? ` (W=${selectedWaveWidth})` : ' (all)'}`);
       setOptText('simConcTime', concTime.toFixed(0));
+      setOptText('simConcMsPer1k', simConcMsPer1k.toFixed(1));
       setOptText('simConcCps', simConcCps);
       setOptText('simConcOutCps', simConcOutCps);
       setOptText('simConcSpeedup', simConcSpeedupStr);
-      setOptText('simConcSummary', `${simConcCps} c/s (${simConcSpeedupStr})`);
+      setOptText('simConcSummary', `${simConcCps} c/s · ${simConcMsPer1k.toFixed(0)} ms/1k (${simConcSpeedupStr})`);
       this.pageSimResult.spanTax = { domPer100, withPer100, noPer100, bySpan };
       this.pageSimResult.cps = simCps;
+      this.pageSimResult.seqMsPer1k = simSeqMsPer1k;
       this.pageSimResult.outCps = simOutCps;
+      this.pageSimResult.waveWidth = selectedWaveWidth;
+      this.pageSimResult.firstWaveMs = firstWaveMs;
       this.pageSimResult.concTime = concTime;
+      this.pageSimResult.concMsPer1k = simConcMsPer1k;
       this.pageSimResult.concCps = simConcCps;
       this.pageSimResult.concOutCps = simConcOutCps;
       this.pageSimResult.concSpeedup = simConcSpeedup;
@@ -1122,6 +1185,62 @@ class TranslationSpeedBenchmark {
       btn.disabled = false;
       if (btn.tagName === 'BUTTON') btn.textContent = 'Run Page Simulation';
       else btn.textContent = '↻';
+    }
+  }
+
+  async measureWaveSweep() {
+    if (!(await this.ensureTranslator())) return;
+
+    const btn = document.getElementById('runWaveSweep');
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<div class="loading"></div> Sweeping waves...';
+    }
+    const resultsEl = document.getElementById('waveSweepResults');
+    if (resultsEl) resultsEl.style.display = 'block';
+
+    const texts = [
+      ...PAGE_SIM_SEGMENTS.nav,
+      ...PAGE_SIM_SEGMENTS.headings,
+      ...PAGE_SIM_SEGMENTS.short,
+      ...PAGE_SIM_SEGMENTS.paragraphs,
+    ];
+    const widths = [8, 11, 12, 16, 64, 96, 0];
+
+    try {
+      await this.invokeTranslate(texts[0]);
+      const rows = [];
+      for (const width of widths) {
+        const label = width > 0 ? `W = ${width}` : 'All (Promise.all)';
+        this.showStatus(`Wave sweep ${label}...`, true);
+        const res = await this.runPageWaves(texts, width);
+        rows.push({ width, label, ...res });
+      }
+      const bestApi = rows.reduce((best, r) => (r.msPer1k < best.msPer1k ? r : best), rows[0]);
+      const bestFirst = rows.reduce((best, r) => (r.firstWaveMs < best.firstWaveMs ? r : best), rows[0]);
+      const bodyEl = document.getElementById('waveSweepBody');
+      if (bodyEl) {
+        bodyEl.innerHTML = rows.map(r => {
+          const isBest = r.width === bestApi.width;
+          const bold = isBest ? ' style="font-weight:700;"' : '';
+          return `<tr${bold}><td>${r.label}</td><td>${r.firstWaveMs.toFixed(0)}</td><td>${r.totalMs.toFixed(0)}</td><td>${r.msPer1k.toFixed(1)}</td><td>${r.cps}</td></tr>`;
+        }).join('');
+      }
+      const verdictEl = document.getElementById('waveSweepVerdict');
+      if (verdictEl) {
+        verdictEl.textContent =
+          `Fastest throughput: ${bestApi.label} at ${bestApi.msPer1k.toFixed(1)} ms/1k (${bestApi.cps} c/s) · ` +
+          `Fastest 1st wave: ${bestFirst.label} at ${bestFirst.firstWaveMs.toFixed(0)} ms`;
+      }
+      this.waveSweepResult = rows;
+      this.enableResultActions();
+      this.showStatus('Ready');
+      return rows;
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Run Wave-Width Sweep (8, 11, 12, 16, 64, 96, All)';
+      }
     }
   }
 
@@ -1305,10 +1424,14 @@ class TranslationSpeedBenchmark {
         firstChunkMs: num('cmpFirstChunk'),
         streamChunks: num('cmpStreamChunks'),
         pageSimTotalMs: num('simTotalTime'),
+        pageSimSeqMsPer1k: num('simSeqMsPer1k'),
         pageSimAvgMs: num('simAvgPerCall'),
         pageSimCps: num('simScoreCps'),
         pageSimOutCps: num('simOutCps'),
+        pageSimWaveWidth: TranslationSpeedBenchmark.parseWaveWidth(document.getElementById('simWaveWidth')?.value),
+        pageSimFirstWaveMs: num('simFirstWaveMs'),
         pageSimConcTotalMs: num('simConcTime'),
+        pageSimConcMsPer1k: num('simConcMsPer1k'),
         pageSimConcCps: num('simConcCps'),
         pageSimConcOutCps: num('simConcOutCps'),
         pageSimConcSpeedup: num('simConcSpeedup'),
@@ -1348,6 +1471,8 @@ class TranslationSpeedBenchmark {
       { key: 'firstChunkMs', label: '   Streaming 1st Chunk (ms)', unit: 'ms', lowerBetter: true },
       { key: 'pageSimCps', label: '5. Real-Page Mix Speed (chars/sec)', unit: 'chars/sec', lowerBetter: false },
       { key: 'pageSimConcCps', label: '   Full-Page Concurrent Wave (chars/sec)', unit: 'chars/sec', lowerBetter: false },
+      { key: 'pageSimConcMsPer1k', label: '   Full-Page Wave (API ms / 1k chars)', unit: 'ms/1k', lowerBetter: true },
+      { key: 'pageSimFirstWaveMs', label: '   Page 1st Wave Latency (ms)', unit: 'ms', lowerBetter: true },
       { key: 'pageSimConcSpeedup', label: '   Full-Page Wave Speedup (×)', unit: '×', lowerBetter: false },
       { key: 'pageSimTotalMs', label: '   Page Simulation Total (ms)', unit: 'ms', lowerBetter: true },
       { key: 'spanTax', label: '   Protected-Span Tax (×)', unit: '×', lowerBetter: true },
@@ -1575,8 +1700,8 @@ class TranslationSpeedBenchmark {
       lines.push(
         ``,
         `Page Simulation (${simSegs} segments, ${simChars} chars):`,
-        `  Sequential Total:     ${simTotal} ms (${document.getElementById('simScoreCps')?.textContent || '0'} in c/s, ${document.getElementById('simOutCps')?.textContent || '0'} out c/s)`,
-        `  Full-Page Wave:       ${document.getElementById('simConcTime')?.textContent || '0'} ms (${document.getElementById('simConcCps')?.textContent || '0'} in c/s, ${document.getElementById('simConcOutCps')?.textContent || '0'} out c/s, speedup ${document.getElementById('simConcSpeedup')?.textContent || '-'})`,
+        `  Sequential Total:     ${simTotal} ms (${document.getElementById('simSeqMsPer1k')?.textContent || '0'} ms/1k, ${document.getElementById('simScoreCps')?.textContent || '0'} in c/s, ${document.getElementById('simOutCps')?.textContent || '0'} out c/s)`,
+        `  Full-Page Wave:       ${document.getElementById('simConcTime')?.textContent || '0'} ms (1st wave ${document.getElementById('simFirstWaveMs')?.textContent || '0'} ms, ${document.getElementById('simConcMsPer1k')?.textContent || '0'} ms/1k, ${document.getElementById('simConcCps')?.textContent || '0'} in c/s, ${document.getElementById('simConcOutCps')?.textContent || '0'} out c/s, speedup ${document.getElementById('simConcSpeedup')?.textContent || '-'})`,
         `  Avg per Call:         ${simAvg} ms`,
         `  Nav/Buttons:          ${document.getElementById('simNavCount').textContent} segs, avg ${document.getElementById('simNavAvgTime').textContent} ms`,
         `  Headings:             ${document.getElementById('simHeadCount').textContent} segs, avg ${document.getElementById('simHeadAvgTime').textContent} ms`,

@@ -379,26 +379,60 @@
                     <table class="inner-table" style="margin-top: 8px;">
                       <tr>
                         <th>Page Execution Mode</th>
+                        <th>1st Wave (ms)</th>
                         <th>Total Time (ms)</th>
+                        <th>API ms / 1k chars</th>
                         <th>Input Chars/Sec</th>
                         <th>Output Chars/Sec</th>
                         <th>Speedup</th>
                       </tr>
                       <tr>
                         <td>Sequential (1-by-1)</td>
+                        <td>-</td>
                         <td id="simSeqTableTime">0</td>
+                        <td id="simSeqMsPer1k">0</td>
                         <td id="simSeqTableCps">0</td>
                         <td id="simOutCps">0</td>
                         <td>1.00×</td>
                       </tr>
                       <tr>
-                        <td>Concurrent Full-Page Wave (Promise.all)</td>
+                        <td id="simWaveModeLabel">Concurrent Full-Page Wave (Promise.all)</td>
+                        <td id="simFirstWaveMs">0</td>
                         <td id="simConcTime">0</td>
+                        <td id="simConcMsPer1k">0</td>
                         <td id="simConcCps">0</td>
                         <td id="simConcOutCps">0</td>
                         <td id="simConcSpeedup">-</td>
                       </tr>
                     </table>
+                    <div style="margin-top: 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                      <label for="simWaveWidth" class="metric-sub" style="margin: 0;">Script wave width (<code>W</code>):</label>
+                      <select id="simWaveWidth" class="btn btn-small" style="padding: 4px 8px;">
+                        <option value="all" selected>All segments (Promise.all)</option>
+                        <option value="8">W = 8 (Low-end CPU)</option>
+                        <option value="11">W = 11 (Current script default)</option>
+                        <option value="12">W = 12 (Standard CPU)</option>
+                        <option value="16">W = 16 (Hybrid WebGPU)</option>
+                        <option value="64">W = 64</option>
+                        <option value="96">W = 96 (Canary sweep sweet spot)</option>
+                      </select>
+                      <button id="runWaveSweep" class="btn btn-small" type="button" disabled>Run Wave-Width Sweep (8, 11, 12, 16, 64, 96, All)</button>
+                    </div>
+                    <div id="waveSweepResults" style="display: none; margin-top: 8px;">
+                      <table class="inner-table">
+                        <thead>
+                          <tr>
+                            <th>Script Width (W)</th>
+                            <th>1st Wave (ms)</th>
+                            <th>Total Time (ms)</th>
+                            <th>API ms / 1k chars</th>
+                            <th>Input Chars/Sec</th>
+                          </tr>
+                        </thead>
+                        <tbody id="waveSweepBody"></tbody>
+                      </table>
+                      <div class="metric-sub" id="waveSweepVerdict"></div>
+                    </div>
                   </details>
                   <div class="quality-progress" id="simProgress" style="display: none;">
                     <div class="quality-progress-bar">
@@ -411,8 +445,8 @@
                   <div>
                     <span id="simScoreCpsMirror" class="metric-value">0</span> <span class="metric-unit">chars/sec</span>
                   </div>
-                  <div class="metric-sub"><span id="simTotalTime">0</span> ms seq · Full-page wave: <strong id="simConcSummary">-</strong></div>
-                  <div class="metric-sub"><span id="simAvgPerCall">0</span> ms/seg · Span tax: <strong id="simSpanTaxMirror">-</strong> · DOM tag tax: <strong id="simDomTagTax">-</strong></div>
+                  <div class="metric-sub"><span id="simTotalTime">0</span> ms seq · Wave: <strong id="simConcSummary">-</strong></div>
+                  <div class="metric-sub">1st wave: <strong id="simFirstWaveMirror">-</strong> · <span id="simAvgPerCall">0</span> ms/seg · Span tax: <strong id="simSpanTaxMirror">-</strong> · DOM tag tax: <strong id="simDomTagTax">-</strong></div>
                 </td>
               </tr>
             </tbody>
@@ -436,7 +470,7 @@
   </div>
 
   <script src="../../nav.js?v=2"></script>
-  <script src="speed.js?v=5"></script>
+  <script src="speed.js?v=6"></script>
 </body>
 
 </html>

@@ -483,8 +483,65 @@ test('measureStreamingComparison records first non-empty chunk latency and code-
   assert.equal(pageCalls, 374);
   assert.equal(harness.getElement('simTotalTime').textContent, '374');
   assert.equal(harness.getElement('simConcTime').textContent, '100');
+  assert.equal(harness.getElement('simFirstWaveMs').textContent, '100');
+  assert.ok(Number(harness.getElement('simSeqMsPer1k').textContent) > Number(harness.getElement('simConcMsPer1k').textContent));
   assert.equal(harness.getElement('simConcSpeedup').textContent, '3.74×');
   assert.ok(Number(harness.getElement('simConcCps').textContent) > Number(harness.getElement('simScoreCps').textContent));
 });
+
+test('measurePageSimulation honors configured script wave width W and measureWaveSweep compares widths', async () => {
+  let inFlight = 0;
+  let maxWaveInFlight = 0;
+  let seqPhase = true;
+  let harness;
+
+  const translator = {
+    async translate(text) {
+      inFlight++;
+      if (!seqPhase) {
+        maxWaveInFlight = Math.max(maxWaveInFlight, inFlight);
+      }
+      const myRank = inFlight;
+      await Promise.resolve();
+      // Only the first request in each concurrent wave advances simulated wall clock
+      if (seqPhase) {
+        harness.advanceTime(2);
+      } else if (myRank === 1) {
+        harness.advanceTime(15);
+      }
+      inFlight--;
+      return text;
+    },
+  };
+  harness = createSpeedHarness(translator);
+  harness.getElement('simWaveWidth').value = '12';
+
+  let callIdx = 0;
+  const origInvoke = harness.bench.invokeTranslate.bind(harness.bench);
+  harness.bench.invokeTranslate = async (text) => {
+    callIdx++;
+    if (callIdx === 188) seqPhase = false;
+    return origInvoke(text);
+  };
+
+  await harness.bench.measurePageSimulation();
+
+  // 187 segments at W = 12 => ceil(187 / 12) = 16 waves × 15 ms = 240 ms total, 15 ms first wave
+  assert.equal(maxWaveInFlight, 12);
+  assert.equal(harness.getElement('simWaveModeLabel').textContent, 'Wave (W = 12)');
+  assert.equal(harness.getElement('simFirstWaveMs').textContent, '15');
+  assert.equal(harness.getElement('simConcTime').textContent, '240');
+  const snap = harness.bench.buildSnapshot();
+  assert.equal(snap.metrics.pageSimWaveWidth, 12);
+  assert.equal(snap.metrics.pageSimFirstWaveMs, 15);
+  assert.ok(snap.metrics.pageSimConcMsPer1k > 0);
+
+  // Wave-width sweep evaluates [8, 11, 12, 16, 64, 96, 0]
+  seqPhase = false;
+  const sweepRows = await harness.bench.measureWaveSweep();
+  assert.deepEqual(Array.from(sweepRows, r => r.width), [8, 11, 12, 16, 64, 96, 0]);
+  assert.match(harness.getElement('waveSweepVerdict').textContent, /Fastest throughput: All \(Promise\.all\)/);
+});
+
 
 
