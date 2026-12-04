@@ -80,7 +80,7 @@
       await mc.registerTool(
         {
           name: `bulkTool_${String(i).padStart(2, '0')}`,
-          description: `Bulk registration #${i} to exceed CatalogGate kMaxTools (32).`,
+          description: `Bulk registration #${i} for large-catalog discovery testing.`,
           inputSchema: { type: 'object', properties: { index: { type: 'integer' } } },
           async execute() {
             return JSON.stringify({ index: i });
@@ -89,7 +89,7 @@
         { signal: activeController.signal }
       );
     }
-    statusText.textContent = 'Registered 33 tools (> kMaxTools=32; CatalogGate must refuse whole catalog)';
+    statusText.textContent = 'Registered 33 tools for large-catalog discovery testing';
     await reportState('oversized-33-tools');
   }
 

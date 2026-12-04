@@ -3,17 +3,17 @@
   'use strict';
 
   const SAMPLE_INPUTS = {
-    searchWorkspaceDocs: { query: 'WebMCP fence reconciliation', limit: 3 },
-    createTaskItem: { title: 'Ship Edge PageWebMcp PR stack', priority: 'P0', owner: 'Mustapha' },
+    searchWorkspaceDocs: { query: 'JSON schema validation', limit: 3 },
+    createTaskItem: { title: 'Add keyboard shortcut hints', priority: 'P1', owner: 'Alex' },
     calculateBudget: { engineeringDays: 4, dailyRateUsd: 950, contingencyPct: 15 },
-    updatePageBanner: { message: 'Updated by native WebMCP agent execution!', level: 'success' },
+    updatePageBanner: { message: 'Updated via WebMCP tool execution!', level: 'success' },
   };
 
   const DOCS = [
-    { id: 'DOC-101', title: 'Document-Bound ScriptToolToken Architecture', tags: ['webmcp', 'content', 'mojo'] },
-    { id: 'DOC-102', title: 'PageWebMcpFence Atomic Replay Protection', tags: ['webmcp', 'fence', 'cowork'] },
-    { id: 'DOC-103', title: 'Tab DLP & Real Entra Identity Gate', tags: ['dlp', 'security', 'cowork'] },
-    { id: 'DOC-104', title: 'Blink NaturalLanguageProperties Migration', tags: ['blink', 'schema', 'upstream'] },
+    { id: 'DOC-101', title: 'WebMCP Imperative Registration Guide', tags: ['webmcp', 'registration', 'signals'] },
+    { id: 'DOC-102', title: 'JSON Schema Input Validation Patterns', tags: ['schema', 'validation', 'json'] },
+    { id: 'DOC-103', title: 'Cross-Origin Tool Discovery & Permissions', tags: ['origins', 'permissions', 'security'] },
+    { id: 'DOC-104', title: 'Declarative Form Tool Annotations', tags: ['forms', 'declarative', 'html'] },
   ];
 
   const state = {
@@ -21,8 +21,8 @@
     discoveredTools: [],
     invocations: 0,
     tasks: [
-      { id: 'TASK-1', title: 'Verify content ScriptTool bindings', priority: 'P0', owner: 'Mustapha', done: true },
-      { id: 'TASK-2', title: 'Validate live browser E2E with Playwright', priority: 'P0', owner: 'Mustapha', done: false },
+      { id: 'TASK-1', title: 'Audit tool input schemas', priority: 'P0', owner: 'Jordan', done: true },
+      { id: 'TASK-2', title: 'Add empty-state banner styles', priority: 'P1', owner: 'Samira', done: false },
     ],
     auditLog: [],
   };
@@ -240,7 +240,7 @@
     const mc = document.modelContext;
     if (!mc || typeof mc.registerTool !== 'function') {
       statusIndicator.className = 'status-indicator unavailable';
-      statusText.innerHTML = 'Unavailable — enable <code>--enable-features=WebMCP</code> or WebMCP Origin Trial in Edge';
+      statusText.innerHTML = 'Unavailable — enable WebMCP support in a compatible Chromium browser';
       return;
     }
 

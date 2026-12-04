@@ -17,7 +17,7 @@
 
     <header>
       <h1>WebMCP Binding &amp; Security Harness</h1>
-      <p class="subtitle">Exercises <code>ScriptToolToken</code> re-registration invalidation, catalog bounds, same-document navigation, and subframe isolation</p>
+      <p class="subtitle">Exercises tool re-registration invalidation, catalog size bounds, same-document navigation, and subframe isolation</p>
       <div class="api-status">
         <span class="status-indicator" id="statusIndicator"></span>
         <span id="statusText">Checking <code>document.modelContext</code>...</span>
@@ -32,14 +32,14 @@
           <button type="button" id="modeValidBtn" class="btn btn-primary">Reset to Valid Baseline (2 Tools)</button>
           <button type="button" id="swapSameNameBtn" class="btn">Swap <code>verifyOrder</code> Under Same Name (TOCTOU Test)</button>
           <button type="button" id="sameDocHashBtn" class="btn">Commit Same-Document <code>#hash</code> Navigation</button>
-          <button type="button" id="oversizedCatalogBtn" class="btn">Register 33 Tools (&gt; <code>kMaxTools = 32</code>)</button>
+          <button type="button" id="oversizedCatalogBtn" class="btn">Register 33 Tools (Catalog Limit Test)</button>
         </div>
         <pre id="harnessStateOutput" class="code-block">Initializing...</pre>
       </section>
 
       <section class="card">
         <h2>Subframe Tool Isolation Check</h2>
-        <p class="card-subtitle">The embedded iframe below registers <code>subframeSecretTool</code>; top-level Page WebMCP discovery must exclude subframe registrations.</p>
+        <p class="card-subtitle">The embedded iframe below registers <code>subframeSecretTool</code>; top-level discovery only exposes primary-document tools.</p>
         <iframe id="subframeTarget" src="child-frame.html" title="Subframe WebMCP Fixture" style="width:100%;height:78px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);"></iframe>
       </section>
     </main>

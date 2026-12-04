@@ -19,13 +19,13 @@
       }
       await document.modelContext.registerTool({
         name: 'subframeSecretTool',
-        description: 'Registered inside a child iframe; must not appear in primary main-frame PageWebMcp discovery.',
+        description: 'Registered inside a child iframe for frame-scoping tests.',
         inputSchema: { type: 'object', properties: {} },
         async execute() {
           return JSON.stringify({ origin: 'subframe-should-not-run' });
         },
       });
-      el.innerHTML = 'Subframe registered <code>subframeSecretTool</code> (isolated from primary main-frame bindings).';
+      el.innerHTML = 'Subframe registered <code>subframeSecretTool</code> (scoped to child frame).';
     })();
   </script>
 </body>

@@ -3,13 +3,13 @@
   'use strict';
 
   const PRODUCTS = [
-    { sku: 'SURF-PRO-11', name: 'Surface Pro 11 (NPU)', category: 'laptop', priceUsd: 1199, stock: 14 },
-    { sku: 'EDGE-DOCK-4K', name: 'Thunderbolt 4 AI Dock', category: 'accessory', priceUsd: 229, stock: 32 },
-    { sku: 'ARC-MOUSE-2', name: 'Surface Arc Mouse', category: 'accessory', priceUsd: 79, stock: 48 },
-    { sku: 'STUDIO-MON-28', name: 'PixelSense 28" Display', category: 'display', priceUsd: 1599, stock: 6 },
+    { sku: 'LAPTOP-PRO-14', name: 'Ultrabook Pro 14"', category: 'laptop', priceUsd: 1199, stock: 14 },
+    { sku: 'USB4-DOCK-4K', name: 'Thunderbolt 4 Dock', category: 'accessory', priceUsd: 229, stock: 32 },
+    { sku: 'ERGO-MOUSE-2', name: 'Wireless Travel Mouse', category: 'accessory', priceUsd: 79, stock: 48 },
+    { sku: 'STUDIO-MON-27', name: '4K Studio Display 27"', category: 'display', priceUsd: 1599, stock: 6 },
   ];
 
-  const PROMOS = { EDGE15: 0.15, WEBMCP10: 0.10 };
+  const PROMOS = { SAVE15: 0.15, WEBMCP10: 0.10 };
 
   const store = {
     cart: [],
@@ -138,7 +138,7 @@
         inputSchema: {
           type: 'object',
           properties: {
-            sku: { type: 'string', description: 'Product SKU (e.g. SURF-PRO-11, EDGE-DOCK-4K).' },
+            sku: { type: 'string', description: 'Product SKU (e.g. LAPTOP-PRO-14, USB4-DOCK-4K).' },
             quantity: { type: 'integer', minimum: 1, maximum: 20 },
           },
           required: ['sku'],
@@ -152,7 +152,7 @@
         description: 'Apply a promotional discount code to the active cart.',
         inputSchema: {
           type: 'object',
-          properties: { code: { type: 'string', description: 'Promo code string (e.g. EDGE15).' } },
+          properties: { code: { type: 'string', description: 'Promo code string (e.g. SAVE15).' } },
           required: ['code'],
         },
         async execute(args) {

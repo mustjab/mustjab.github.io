@@ -37,7 +37,7 @@
         <div class="section-header-row">
           <div>
             <h2>Registered Document Tools (<span id="registeredCount">0</span>)</h2>
-            <p class="card-subtitle">Each registration mints an unguessable native <code>ScriptToolToken</code> bound to this exact document.</p>
+            <p class="card-subtitle">Each registration binds a live tool definition to this document's <code>document.modelContext</code>.</p>
           </div>
           <div class="button-group">
             <button type="button" id="refreshToolsBtn" class="btn btn-small">Refresh <code>getTools()</code></button>
@@ -70,7 +70,7 @@
 
         <section class="card">
           <h2>Workspace Task Board (Mutated by Tools)</h2>
-          <p class="card-subtitle">External agents (such as Edge Cowork <code>Edge.PageWebMcp</code>) mutate this live state when invoking page tools.</p>
+          <p class="card-subtitle">Browser agents and in-page callers mutate this live state when invoking registered tools.</p>
           <ul id="workspaceTaskList" class="task-list"></ul>
         </section>
       </div>
@@ -79,7 +79,7 @@
         <div class="section-header-row">
           <div>
             <h2>Live Invocation &amp; Event Audit Log</h2>
-            <p class="card-subtitle">Captures every tool execution (from Cowork, DevTools, or in-page) and <code>toolchange</code> / <code>toolactivated</code> events.</p>
+            <p class="card-subtitle">Captures every tool execution and <code>toolchange</code> / <code>toolactivated</code> events.</p>
           </div>
           <button type="button" id="clearAuditBtn" class="btn btn-small">Clear Log</button>
         </div>
