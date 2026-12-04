@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="WebMCP Imperative API Playground (document.modelContext)">
+  <title>WebMCP Playground — document.modelContext</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="../ai/theme.css?v=4">
+  <link rel="icon" href="../icon.png">
+</head>
+
+<body>
+  <div class="container">
+    <nav class="demo-nav" aria-label="WebMCP demos navigation"></nav>
+
+    <header>
+      <h1>WebMCP Imperative Playground</h1>
+      <p class="subtitle">Document-bound website tool registration, discovery, and execution via <code>document.modelContext</code></p>
+      <div class="api-status" id="apiStatus">
+        <span class="status-indicator" id="statusIndicator"></span>
+        <span id="statusText">Checking <code>document.modelContext</code>...</span>
+      </div>
+    </header>
+
+    <main>
+      <section class="card">
+        <div class="live-banner" id="pageBanner" data-banner-level="info">
+          <div>
+            <strong>Live Workspace Banner:</strong>
+            <span id="pageBannerText">Ready for local or browser-agent WebMCP tool invocations.</span>
+          </div>
+          <span class="badge live" id="invocationCounter">0 invocations</span>
+        </div>
+
+        <div class="section-header-row">
+          <div>
+            <h2>Registered Document Tools (<span id="registeredCount">0</span>)</h2>
+            <p class="card-subtitle">Each registration mints an unguessable native <code>ScriptToolToken</code> bound to this exact document.</p>
+          </div>
+          <div class="button-group">
+            <button type="button" id="refreshToolsBtn" class="btn btn-small">Refresh <code>getTools()</code></button>
+            <button type="button" id="reregisterBtn" class="btn btn-small">Abort &amp; Re-register All</button>
+          </div>
+        </div>
+
+        <div id="toolCatalogGrid" class="tool-list"></div>
+      </section>
+
+      <div class="grid-2">
+        <section class="card">
+          <h2>Execute Registered Tool Locally</h2>
+          <p class="card-subtitle">Calls <code>document.modelContext.executeTool(tool, input)</code> using the live <code>Tool</code> handle.</p>
+          <div class="form-group">
+            <label for="selectedToolSelect">Target Tool</label>
+            <select id="selectedToolSelect"></select>
+          </div>
+          <div class="form-group">
+            <label for="toolInputJson">Input Arguments (JSON Object)</label>
+            <textarea id="toolInputJson" class="mono-input" rows="4" spellcheck="false"></textarea>
+          </div>
+          <div class="button-group">
+            <button type="button" id="executeToolBtn" class="btn btn-primary">Execute Tool</button>
+          </div>
+          <div style="margin-top: 0.85rem;">
+            <pre id="lastExecutionOutput" class="code-block">No local execution yet.</pre>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Workspace Task Board (Mutated by Tools)</h2>
+          <p class="card-subtitle">External agents (such as Edge Cowork <code>Edge.PageWebMcp</code>) mutate this live state when invoking page tools.</p>
+          <ul id="workspaceTaskList" class="task-list"></ul>
+        </section>
+      </div>
+
+      <section class="card">
+        <div class="section-header-row">
+          <div>
+            <h2>Live Invocation &amp; Event Audit Log</h2>
+            <p class="card-subtitle">Captures every tool execution (from Cowork, DevTools, or in-page) and <code>toolchange</code> / <code>toolactivated</code> events.</p>
+          </div>
+          <button type="button" id="clearAuditBtn" class="btn btn-small">Clear Log</button>
+        </div>
+        <ul id="auditLogList" class="audit-list"></ul>
+      </section>
+    </main>
+
+    <footer>
+      <p>WebMCP (<code>document.modelContext</code>) Test Suite | <a href="commerce/">Commerce Storefront</a> · <a href="security/">Binding &amp; Security Harness</a></p>
+    </footer>
+  </div>
+
+  <script src="nav.js?v=1"></script>
+  <script src="script.js"></script>
+</body>
+
+</html>

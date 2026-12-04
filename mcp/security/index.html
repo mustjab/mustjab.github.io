@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="WebMCP Document-Binding &amp; Security Harness">
+  <title>WebMCP Binding &amp; Security Harness — document.modelContext</title>
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../../ai/theme.css?v=4">
+  <link rel="icon" href="../../icon.png">
+</head>
+
+<body>
+  <div class="container">
+    <nav class="demo-nav" aria-label="WebMCP demos navigation"></nav>
+
+    <header>
+      <h1>WebMCP Binding &amp; Security Harness</h1>
+      <p class="subtitle">Exercises <code>ScriptToolToken</code> re-registration invalidation, catalog bounds, same-document navigation, and subframe isolation</p>
+      <div class="api-status">
+        <span class="status-indicator" id="statusIndicator"></span>
+        <span id="statusText">Checking <code>document.modelContext</code>...</span>
+      </div>
+    </header>
+
+    <main>
+      <section class="card">
+        <h2>Interactive Invariant Triggers</h2>
+        <p class="card-subtitle">Trigger mutations between <code>discover</code> and <code>execute</code> to verify fail-closed browser enforcement.</p>
+        <div class="button-group" style="margin-bottom:0.9rem;">
+          <button type="button" id="modeValidBtn" class="btn btn-primary">Reset to Valid Baseline (2 Tools)</button>
+          <button type="button" id="swapSameNameBtn" class="btn">Swap <code>verifyOrder</code> Under Same Name (TOCTOU Test)</button>
+          <button type="button" id="sameDocHashBtn" class="btn">Commit Same-Document <code>#hash</code> Navigation</button>
+          <button type="button" id="oversizedCatalogBtn" class="btn">Register 33 Tools (&gt; <code>kMaxTools = 32</code>)</button>
+        </div>
+        <pre id="harnessStateOutput" class="code-block">Initializing...</pre>
+      </section>
+
+      <section class="card">
+        <h2>Subframe Tool Isolation Check</h2>
+        <p class="card-subtitle">The embedded iframe below registers <code>subframeSecretTool</code>; top-level Page WebMCP discovery must exclude subframe registrations.</p>
+        <iframe id="subframeTarget" src="child-frame.html" title="Subframe WebMCP Fixture" style="width:100%;height:78px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);"></iframe>
+      </section>
+    </main>
+
+    <footer>
+      <p><a href="../">← Back to WebMCP Playground</a></p>
+    </footer>
+  </div>
+
+  <script src="../nav.js?v=1"></script>
+  <script src="script.js"></script>
+</body>
+
+</html>

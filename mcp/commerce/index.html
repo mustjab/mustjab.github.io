@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="WebMCP Commerce Storefront Test Page">
+  <title>WebMCP Commerce Storefront — document.modelContext</title>
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../../ai/theme.css?v=4">
+  <link rel="icon" href="../../icon.png">
+</head>
+
+<body>
+  <div class="container">
+    <nav class="demo-nav" aria-label="WebMCP demos navigation"></nav>
+
+    <header>
+      <h1>WebMCP Commerce Storefront</h1>
+      <p class="subtitle">Multi-tool shopping catalog &amp; live cart driven by <code>document.modelContext</code></p>
+      <div class="api-status">
+        <span class="status-indicator" id="statusIndicator"></span>
+        <span id="statusText">Checking <code>document.modelContext</code>...</span>
+      </div>
+    </header>
+
+    <main>
+      <div class="grid-2">
+        <section class="card">
+          <h2>Hardware Catalog</h2>
+          <p class="card-subtitle">Tools: <code>listProducts</code>, <code>getProductDetails</code>, <code>addToCart</code></p>
+          <div id="productGrid" class="grid-3"></div>
+        </section>
+
+        <section class="card">
+          <div class="section-header-row">
+            <div>
+              <h2>Live Shopping Cart</h2>
+              <p class="card-subtitle">Tools: <code>applyPromoCode</code> (try <code>EDGE15</code>), <code>getCartSummary</code></p>
+            </div>
+            <span class="badge live" id="cartTotalBadge">$0.00</span>
+          </div>
+          <ul id="cartItemsList" class="task-list"></ul>
+          <div style="margin-top:0.85rem;">
+            <pre id="cartSummaryJson" class="code-block"></pre>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer>
+      <p><a href="../">← Back to WebMCP Playground</a></p>
+    </footer>
+  </div>
+
+  <script src="../nav.js?v=1"></script>
+  <script src="script.js"></script>
+</body>
+
+</html>

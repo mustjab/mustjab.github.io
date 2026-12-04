@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Subframe WebMCP Fixture</title>
+  <style>
+    body { font-family: system-ui, sans-serif; font-size: 13px; margin: 12px; color: #6e7687; }
+    code { font-family: ui-monospace, Consolas, monospace; }
+  </style>
+</head>
+<body>
+  <div id="subframeStatus">Registering subframe tool...</div>
+  <script>
+    (async () => {
+      const el = document.getElementById('subframeStatus');
+      if (!document.modelContext?.registerTool) {
+        el.textContent = 'Subframe: document.modelContext unavailable';
+        return;
+      }
+      await document.modelContext.registerTool({
+        name: 'subframeSecretTool',
+        description: 'Registered inside a child iframe; must not appear in primary main-frame PageWebMcp discovery.',
+        inputSchema: { type: 'object', properties: {} },
+        async execute() {
+          return JSON.stringify({ origin: 'subframe-should-not-run' });
+        },
+      });
+      el.innerHTML = 'Subframe registered <code>subframeSecretTool</code> (isolated from primary main-frame bindings).';
+    })();
+  </script>
+</body>
+</html>
