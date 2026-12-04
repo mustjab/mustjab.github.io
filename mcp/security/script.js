@@ -9,7 +9,24 @@
   let activeController = null;
   let generation = 0;
 
+  const modeButtons = {
+    'valid-baseline': document.getElementById('modeValidBtn'),
+    'same-name-swapped': document.getElementById('swapSameNameBtn'),
+    'same-document-hash-navigation': document.getElementById('sameDocHashBtn'),
+    'oversized-33-tools': document.getElementById('oversizedCatalogBtn'),
+  };
+
+  function setActiveButton(mode) {
+    for (const [key, btn] of Object.entries(modeButtons)) {
+      if (!btn) continue;
+      const isActive = key === mode;
+      btn.classList.toggle('btn-primary', isActive);
+      btn.setAttribute('aria-pressed', String(isActive));
+    }
+  }
+
   async function reportState(mode) {
+    setActiveButton(mode);
     const tools = document.modelContext?.getTools ? await document.modelContext.getTools() : [];
     const ownTools = tools.filter((t) => !t.source || t.source === window);
     const summary = {
@@ -24,7 +41,7 @@
     outputEl.textContent = JSON.stringify(summary, null, 2);
   }
 
-  async function installBaseline() {
+  async function installBaseline(mode = 'valid-baseline') {
     const mc = document.modelContext;
     if (!mc?.registerTool) {
       statusIndicator.className = 'status-indicator unavailable';
@@ -65,8 +82,11 @@
     );
 
     statusIndicator.className = 'status-indicator available';
-    statusText.textContent = `Available — generation ${gen} active`;
-    await reportState('valid-baseline');
+    statusText.textContent =
+      mode === 'same-name-swapped'
+        ? `Available — swapped verifyOrder to generation ${gen}`
+        : `Available — generation ${gen} active`;
+    await reportState(mode);
   }
 
   async function installOversizedCatalog() {
@@ -93,8 +113,8 @@
     await reportState('oversized-33-tools');
   }
 
-  document.getElementById('modeValidBtn').addEventListener('click', () => installBaseline());
-  document.getElementById('swapSameNameBtn').addEventListener('click', () => installBaseline());
+  document.getElementById('modeValidBtn').addEventListener('click', () => installBaseline('valid-baseline'));
+  document.getElementById('swapSameNameBtn').addEventListener('click', () => installBaseline('same-name-swapped'));
   document.getElementById('sameDocHashBtn').addEventListener('click', async () => {
     window.location.hash = `step-${Date.now()}`;
     await reportState('same-document-hash-navigation');
