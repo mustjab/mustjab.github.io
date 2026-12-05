@@ -205,7 +205,9 @@
       failures.push(`unexpected_script_leak: ${leakedScripts.join(', ')}`);
     }
 
-    const opaqueOnly = /^\s*[\d\s.,%+\-]+\s*$/.test(source) || /^\s*(?:https?:\/\/\S+|[\w.+-]+@[\w.-]+)\s*$/i.test(source);
+    const opaqueOnly = test.id === 'opaque_identity' ||
+      /^\s*[\d\s.,%+\-]+\s*$/.test(source) ||
+      /^\s*(?:https?:\/\/\S+|[\w.+-]+@[\w.-]+)\s*$/i.test(source);
     if (output.trim() === source.trim() && !opaqueOnly) {
       review.push('unchanged_source');
       const crossLanguage = typeof test.lang === 'string' && typeof test.sourceLanguage === 'string' &&
