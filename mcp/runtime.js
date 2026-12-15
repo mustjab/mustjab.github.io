@@ -465,6 +465,31 @@
     }
   }
 
+  async function detectFullBrowserVersion() {
+    try {
+      const uad = navigator.userAgentData;
+      if (uad && typeof uad.getHighEntropyValues === 'function') {
+        const info = await uad.getHighEntropyValues(['fullVersionList', 'architecture', 'bitness']);
+        const list = Array.isArray(info?.fullVersionList) ? info.fullVersionList : [];
+        const nonGrease = list.filter((b) => b?.brand && !/not.?a.?brand/i.test(b.brand));
+        const preferred = nonGrease.find((b) => !/^chromium$/i.test(b.brand)) || nonGrease[0];
+        if (preferred?.version) {
+          const shortBrand = preferred.brand.replace(/^Microsoft\s+/i, '').replace(/^Google\s+/i, '');
+          let archLabel = '';
+          if (info.architecture === 'arm' && info.bitness === '64') archLabel = ' (arm64)';
+          else if (info.architecture === 'x86' && info.bitness === '64') archLabel = ' (x64)';
+          else if (info.architecture) archLabel = ` (${info.architecture})`;
+          return `${shortBrand} ${preferred.version}${archLabel}`;
+        }
+      }
+    } catch {}
+    const edg = navigator.userAgent.match(/Edg\/([\d.]+)/);
+    if (edg) return `Edge ${edg[1]}`;
+    const chr = navigator.userAgent.match(/Chrome\/([\d.]+)/);
+    if (chr) return `Chrome ${chr[1]}`;
+    return 'Current Browser';
+  }
+
   window.WebMcpDemoRuntime = {
     hasNativeModelContext,
     getActiveModelContext,
@@ -479,5 +504,6 @@
     kindLabel,
     checkBuiltInAiAvailability,
     runPromptWithBuiltInAi,
+    detectFullBrowserVersion,
   };
 })();

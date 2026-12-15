@@ -482,7 +482,14 @@
     const filter = suiteSelect.value;
     const cases = buildCases().filter((c) => filter === 'all' || c.group === filter);
     const counts = { total: 0, passed: 0, core: [0, 0], lifecycle: [0, 0], forms: [0, 0] };
-    const reportLines = [`WebMCP Conformance Report (${new Date().toISOString()})`, `URL: ${location.href}`, `User-Agent: ${navigator.userAgent}`, ''];
+    const fullBrowser = await RT.detectFullBrowserVersion();
+    const reportLines = [
+      `WebMCP Conformance Report (${new Date().toISOString()})`,
+      `URL: ${location.href}`,
+      `Browser: ${fullBrowser}`,
+      `User-Agent: ${navigator.userAgent}`,
+      '',
+    ];
 
     for (let i = 0; i < cases.length; i++) {
       const c = cases[i];
@@ -534,6 +541,11 @@
     const native = RT.hasNativeModelContext();
     statusIndicator.className = native ? 'status-indicator available' : 'status-indicator preview';
     statusText.textContent = native ? 'Native document.modelContext detected' : 'Preview shim (native flag off)';
+    RT.detectFullBrowserVersion().then((fullBrowser) => {
+      statusText.textContent = native
+        ? `Native · ${fullBrowser}`
+        : `Preview shim · ${fullBrowser}`;
+    });
 
     startBtn.addEventListener('click', runSuite);
     copyBtn.addEventListener('click', async () => {

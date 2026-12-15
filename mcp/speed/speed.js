@@ -21,10 +21,13 @@
   const fixtureHost = document.getElementById('speedFixtureHost');
 
   let lastSummary = null;
+  let autoDetectedBuildLabel = '';
 
-  function detectDefaultBuildLabel() {
-    const m = navigator.userAgent.match(/(?:Edg|Chrome)\/([\d.]+)/);
-    return m ? `Chromium ${m[1]}` : 'Current Browser';
+  function detectSyncBuildLabel() {
+    const edg = navigator.userAgent.match(/Edg\/([\d.]+)/);
+    if (edg) return `Edge ${edg[1]}`;
+    const chr = navigator.userAgent.match(/Chrome\/([\d.]+)/);
+    return chr ? `Chrome ${chr[1]}` : 'Current Browser';
   }
 
   function mean(arr) {
@@ -149,8 +152,15 @@
     const formVals = runs.map((x) => x.formPerCallMs);
     const churnVals = runs.map((x) => x.churnMs);
 
+    const resolvedBuild = autoDetectedBuildLabel || (await RT.detectFullBrowserVersion());
+    autoDetectedBuildLabel = resolvedBuild;
+    const currentInput = (buildLabelInput.value || '').trim();
+    const effectiveLabel =
+      !currentInput || /\.0\.0\.0\b/.test(currentInput) ? resolvedBuild : currentInput;
+    buildLabelInput.value = effectiveLabel;
+
     const summary = {
-      label: (buildLabelInput.value || '').trim() || detectDefaultBuildLabel(),
+      label: effectiveLabel,
       mode: isNative ? 'Native' : 'Preview Shim',
       jsMean: fmt(mean(jsVals), 3),
       batchMean: fmt(mean(batchVals), 2),
@@ -190,7 +200,17 @@
     const isNative = RT.hasNativeModelContext();
     statusIndicator.className = isNative ? 'status-indicator available' : 'status-indicator preview';
     statusText.textContent = isNative ? 'Native document.modelContext' : 'Preview shim (native flag off)';
-    buildLabelInput.value = detectDefaultBuildLabel();
+    const initialSyncLabel = detectSyncBuildLabel();
+    buildLabelInput.value = initialSyncLabel;
+    RT.detectFullBrowserVersion().then((fullLabel) => {
+      autoDetectedBuildLabel = fullLabel;
+      if (!buildLabelInput.value || buildLabelInput.value === initialSyncLabel) {
+        buildLabelInput.value = fullLabel;
+      }
+      if (isNative) {
+        statusText.textContent = `Native · ${fullLabel}`;
+      }
+    });
     renderBaselines();
 
     benchBtn.addEventListener('click', runBenchmark);
