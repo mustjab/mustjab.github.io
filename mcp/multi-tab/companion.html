@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Calendar &amp; Expense Ledger — Companion Tab</title>
+  <link rel="stylesheet" href="../style.css?v=3">
+  <link rel="stylesheet" href="../../ai/theme.css?v=4">
+  <link rel="icon" href="../../icon.png">
+</head>
+
+<body style="min-height:auto;">
+  <div id="companionShell" style="max-width:860px;margin:0 auto;padding:0.9rem 1rem;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.8rem;flex-wrap:wrap;">
+      <div>
+        <strong style="font-size:1.05rem;">Calendar &amp; Expense Ledger</strong>
+        <div style="font-size:0.79rem;color:var(--text-secondary);" id="companionModeSub">Exposes 4 WebMCP tools on this tab's <code>document.modelContext</code></div>
+      </div>
+      <span class="badge live" id="companionBadge">4 tools live</span>
+    </div>
+
+    <section class="card" id="calendarBox" style="padding:0.9rem 1rem;margin-bottom:0.85rem;">
+      <div class="section-header-row" style="margin-bottom:0.5rem;">
+        <h2 style="font-size:0.94rem;">Week Schedule</h2>
+        <span style="font-size:0.75rem;color:var(--text-muted);">Click any day to toggle Busy / Open</span>
+      </div>
+      <div id="daysGrid" class="option-grid" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));"></div>
+    </section>
+
+    <section class="card" id="ledgerBox" style="padding:0.9rem 1rem;margin-bottom:0;">
+      <div class="section-header-row" style="margin-bottom:0.45rem;">
+        <h2 style="font-size:0.94rem;">Q4 Travel Expense Ledger</h2>
+        <span class="badge live" id="ledgerTotalBadge">$420 / $2,500</span>
+      </div>
+      <div class="budget-meter"><div class="budget-meter__fill" id="ledgerFill" style="width:17%;"></div></div>
+      <ul id="expenseList" class="task-list" style="margin-top:0.5rem;"></ul>
+    </section>
+  </div>
+
+  <script src="../nav.js?v=3"></script>
+  <script src="../runtime.js?v=3"></script>
+  <script>
+    (function () {
+      'use strict';
+      const RT = window.WebMcpDemoRuntime;
+      const { escapeHtml, flashElement } = RT;
+
+      const isTopLevelTab = window.parent === window;
+      const peerId = 'tab-' + Math.random().toString(36).slice(2, 9);
+      const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('webmcp-split-companion-v1') : null;
+
+      if (isTopLevelTab) {
+        document.getElementById('companionModeSub').innerHTML =
+          'Running in its own tab / window · paired live with Controller Tab';
+        document.getElementById('companionBadge').textContent = 'Paired · 4 tools';
+      }
+
+      window.addEventListener('storage', (ev) => {
+        if (ev.key === 'ai-demo-theme') {
+          if (ev.newValue === 'light' || ev.newValue === 'dark') {
+            document.documentElement.setAttribute('data-theme', ev.newValue);
+          } else {
+            document.documentElement.removeAttribute('data-theme');
+          }
+        }
+      });
+
+      const DEFAULT_DAYS = () => [
+        { day: 'Monday', status: 'Busy', title: 'Architecture Review' },
+        { day: 'Tuesday', status: 'Busy', title: 'Customer Sync' },
+        { day: 'Wednesday', status: 'Open', title: 'Available' },
+        { day: 'Thursday', status: 'Open', title: 'Available' },
+        { day: 'Friday', status: 'Open', title: 'Available' },
+      ];
+
+      const state = {
+        budgetCapUsd: 2500,
+        days: DEFAULT_DAYS(),
+        expenses: [{ id: 'EXP-1', item: 'Rail Pass Deposit', category: 'Transit', amountUsd: 420 }],
+      };
+
+      function notifyParentResize() {
+        if (!isTopLevelTab) {
+          try {
+            window.parent.postMessage({ type: 'companion-height', height: document.documentElement.scrollHeight }, '*');
+          } catch {}
+        }
+      }
+
+      function computeLedger() {
+        const spentUsd = state.expenses.reduce((s, e) => s + e.amountUsd, 0);
+        return {
+          spentUsd,
+          budgetCapUsd: state.budgetCapUsd,
+          remainingUsd: state.budgetCapUsd - spentUsd,
+          expenses: state.expenses.slice(),
+        };
+      }
+
+      function render() {
+        const daysGrid = document.getElementById('daysGrid');
+        daysGrid.innerHTML = state.days
+          .map(
+            (d) =>
+              `<button type="button" class="option-card${d.status !== 'Open' ? ' is-selected' : ''}" data-day="${escapeHtml(d.day)}" style="text-align:left;cursor:pointer;font-family:inherit;">` +
+              `<div class="option-card__top"><strong style="font-size:0.82rem;">${escapeHtml(d.day)}</strong>` +
+              `<span class="badge ${d.status === 'Open' ? 'live' : 'kind-action'}">${escapeHtml(d.status)}</span></div>` +
+              `<div class="option-card__meta">${escapeHtml(d.title)}</div>` +
+              `</button>`
+          )
+          .join('');
+
+        daysGrid.querySelectorAll('[data-day]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const item = state.days.find((x) => x.day === btn.getAttribute('data-day'));
+            if (item) {
+              item.status = item.status === 'Open' ? 'Busy' : 'Open';
+              item.title = item.status === 'Open' ? 'Available' : 'Held Manually';
+              render();
+            }
+          });
+        });
+
+        const ledger = computeLedger();
+        document.getElementById('ledgerTotalBadge').textContent = `$${ledger.spentUsd.toLocaleString()} / $${ledger.budgetCapUsd.toLocaleString()}`;
+        const pct = Math.min(100, Math.round((ledger.spentUsd / ledger.budgetCapUsd) * 100));
+        const fill = document.getElementById('ledgerFill');
+        fill.style.width = `${pct}%`;
+        fill.classList.toggle('over-budget', ledger.remainingUsd < 0);
+
+        document.getElementById('expenseList').innerHTML = state.expenses
+          .map(
+            (e) =>
+              `<li class="task-item" style="display:flex;justify-content:space-between;align-items:center;">` +
+              `<span><strong>${escapeHtml(e.item)}</strong> <span style="color:var(--text-muted);font-size:0.75rem;">(${escapeHtml(e.category)})</span></span>` +
+              `<strong>$${e.amountUsd.toLocaleString()}</strong>` +
+              `</li>`
+          )
+          .join('');
+
+        requestAnimationFrame(notifyParentResize);
+      }
+
+      function resetState() {
+        state.days = DEFAULT_DAYS();
+        state.expenses = [{ id: 'EXP-1', item: 'Rail Pass Deposit', category: 'Transit', amountUsd: 420 }];
+        render();
+      }
+      window.__resetCompanionState = resetState;
+
+      async function serializeOwnTools() {
+        const { mc } = RT.getActiveModelContext();
+        const tools = await mc.getTools();
+        return tools.map((t) => ({
+          name: String(t.name || ''),
+          description: String(t.description || ''),
+          inputSchema: t.inputSchema ? JSON.parse(JSON.stringify(t.inputSchema)) : { type: 'object', properties: {} },
+        }));
+      }
+
+      async function announceToChannel() {
+        if (!isTopLevelTab || !channel) return;
+        const tools = await serializeOwnTools();
+        channel.postMessage({ type: 'companion-online', peerId, tools });
+      }
+
+      async function init() {
+        render();
+        const { mc } = RT.getActiveModelContext();
+
+        await mc.registerTool({
+          name: 'get_open_days',
+          description: 'Return open and busy days from the companion calendar tab.',
+          annotations: { readOnlyHint: true },
+          inputSchema: { type: 'object', properties: {} },
+          async execute() {
+            flashElement(document.getElementById('calendarBox'));
+            return JSON.stringify({ openDays: state.days.filter((d) => d.status === 'Open').map((d) => d.day), schedule: state.days });
+          },
+        });
+        await mc.registerTool({
+          name: 'block_calendar_days',
+          description: 'Reserve one or more days on the companion calendar tab with a trip title.',
+          inputSchema: {
+            type: 'object',
+            properties: {
+              days: { type: 'array', items: { type: 'string' } },
+              eventTitle: { type: 'string' },
+            },
+            required: ['days', 'eventTitle'],
+          },
+          async execute({ days = [], eventTitle = 'Booked Trip' }) {
+            const list = Array.isArray(days) ? days : [days];
+            list.forEach((d) => {
+              const row = state.days.find((x) => x.day.toLowerCase() === String(d).toLowerCase());
+              if (row) {
+                row.status = 'Booked';
+                row.title = String(eventTitle);
+              }
+            });
+            render();
+            flashElement(document.getElementById('calendarBox'));
+            return JSON.stringify({ bookedDays: list, eventTitle });
+          },
+        });
+        await mc.registerTool({
+          name: 'get_expense_budget',
+          description: 'Read current travel spend and remaining Q4 budget from the companion ledger tab.',
+          annotations: { readOnlyHint: true },
+          inputSchema: { type: 'object', properties: {} },
+          async execute() {
+            flashElement(document.getElementById('ledgerBox'));
+            return JSON.stringify(computeLedger());
+          },
+        });
+        await mc.registerTool({
+          name: 'log_trip_expense',
+          description: 'Record a flight or hotel expense item in the companion Q4 expense ledger.',
+          inputSchema: {
+            type: 'object',
+            properties: {
+              item: { type: 'string' },
+              category: { type: 'string', enum: ['Flight', 'Hotel', 'Transit'] },
+              amountUsd: { type: 'number', minimum: 1 },
+            },
+            required: ['item', 'amountUsd'],
+          },
+          async execute({ item, category = 'Flight', amountUsd }) {
+            state.expenses.push({
+              id: `EXP-${state.expenses.length + 1}`,
+              item: String(item),
+              category: String(category),
+              amountUsd: Number(amountUsd) || 0,
+            });
+            render();
+            flashElement(document.getElementById('ledgerBox'));
+            return JSON.stringify(computeLedger());
+          },
+        });
+
+        if (!isTopLevelTab) {
+          try { window.parent.postMessage({ type: 'companion-ready' }, '*'); } catch {}
+          return;
+        }
+
+        if (channel) {
+          channel.addEventListener('message', async (ev) => {
+            const msg = ev.data || {};
+            if (msg.type === 'ping-companions') {
+              await announceToChannel();
+            } else if (msg.type === 'reset-companion') {
+              resetState();
+            } else if (msg.type === 'execute-tool' && (!msg.targetPeerId || msg.targetPeerId === peerId)) {
+              const t0 = performance.now();
+              try {
+                const tools = await mc.getTools();
+                const handle = tools.find((t) => t.name === msg.name);
+                if (!handle) throw new Error(`Tool "${msg.name}" is not registered on Companion Tab.`);
+                const raw = await mc.executeTool(handle, msg.args || {});
+                const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+                channel.postMessage({
+                  type: 'tool-result',
+                  callId: msg.callId,
+                  peerId,
+                  ok: true,
+                  output: parsed,
+                  elapsedMs: Math.max(1, Math.round(performance.now() - t0)),
+                });
+              } catch (err) {
+                channel.postMessage({
+                  type: 'tool-result',
+                  callId: msg.callId,
+                  peerId,
+                  ok: false,
+                  error: err?.message || String(err),
+                  elapsedMs: Math.max(1, Math.round(performance.now() - t0)),
+                });
+              }
+            }
+          });
+
+          window.addEventListener('pagehide', () => {
+            try { channel.postMessage({ type: 'companion-offline', peerId }); } catch {}
+          });
+          window.addEventListener('beforeunload', () => {
+            try { channel.postMessage({ type: 'companion-offline', peerId }); } catch {}
+          });
+          await announceToChannel();
+        }
+      }
+
+      init();
+    })();
+  </script>
+</body>
+
+</html>

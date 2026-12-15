@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="origin-trial" content="AzfmQd5WeCR1czyG5r870L/lVteg6zZW240+bw4KWXXMJWNHC1DvPbBhkPNEIbKoPykxzUFsVBTlfLH0MnFuUFIAAABpeyJvcmlnaW4iOiJodHRwczovL211c3RqYWIuZ2l0aHViLmlvOjQ0MyIsImZlYXR1cmUiOiJBSVByb21wdEFQSSIsImV4cGlyeSI6MTgwMjkwNzc4NCwiaXNTdWJkb21haW4iOnRydWV9">
+  <meta name="description" content="Declarative HTML Forms WebMCP Demo — see how adding two attributes turns existing forms into auto-submitting or human-reviewed AI tools.">
+  <title>HTML Forms Studio — Declarative WebMCP Demo</title>
+  <link rel="stylesheet" href="../style.css?v=3">
+  <link rel="stylesheet" href="../../ai/theme.css?v=4">
+  <link rel="icon" href="../../icon.png">
+</head>
+
+<body>
+  <div class="container">
+    <nav class="demo-nav" aria-label="WebMCP demos navigation"></nav>
+
+    <header class="hero-header">
+      <div>
+        <h1>HTML Forms Studio</h1>
+        <p class="subtitle">Turn existing HTML forms into AI tools with two attributes — auto-submit for lookups, or pause for human review</p>
+      </div>
+      <div class="hero-badges">
+        <div class="api-status">
+          <span class="status-indicator available" id="statusIndicator"></span>
+          <span id="statusText">3 form tools active</span>
+        </div>
+      </div>
+    </header>
+
+    <section class="task-launcher-card" aria-labelledby="formsTaskHeading">
+      <div class="section-header-row" style="margin-bottom:0.6rem;">
+        <div>
+          <h2 id="formsTaskHeading" style="font-size:0.98rem;margin:0;">Try Both HTML Form Modes — Auto-Submit vs. Human Review</h2>
+          <p class="card-subtitle" style="margin:0;">Add <code>toolautosubmit</code> for harmless searches, or leave it off so the browser fills the form and waits for you to click Submit.</p>
+        </div>
+        <button type="button" id="resetFormsBtn" class="btn btn-small">Reset Forms</button>
+      </div>
+
+      <div class="task-cards-grid">
+        <button type="button" class="task-preset-card" data-form-task="searchDerma">
+          <div>
+            <div class="task-preset-card__title">
+              <span>Search Open Clinics</span>
+              <span class="badge live">Auto-Submit</span>
+            </div>
+            <div class="task-preset-card__desc">Find Dermatology clinics in Seattle — fills &amp; submits Form 1 immediately because reading slots has no side effects.</div>
+          </div>
+        </button>
+
+        <button type="button" class="task-preset-card" data-form-task="draftBooking">
+          <div>
+            <div class="task-preset-card__title">
+              <span>Draft Clinic Visit</span>
+              <span class="badge kind-sensitive">Waits for You</span>
+            </div>
+            <div class="task-preset-card__desc">Pre-fill Form 2 for Dr. Maya Patel on Thursday morning — highlights Submit and waits for your click.</div>
+          </div>
+        </button>
+
+        <button type="button" class="task-preset-card" data-form-task="RxRefill">
+          <div>
+            <div class="task-preset-card__title">
+              <span>Check Rx Coverage</span>
+              <span class="badge live">Auto-Submit</span>
+            </div>
+            <div class="task-preset-card__desc">Run Form 3 to check copay &amp; mail-order availability for a 90-day refill.</div>
+          </div>
+        </button>
+
+        <button type="button" class="task-preset-card" data-form-task="fullCareFlow">
+          <div>
+            <div class="task-preset-card__title">
+              <span>Search → Draft Visit</span>
+              <span class="badge kind-action">2-Form Chain</span>
+            </div>
+            <div class="task-preset-card__desc">Auto-search Sports Medicine slots, then pre-fill the appointment form for your final review.</div>
+          </div>
+        </button>
+      </div>
+
+      <div id="reviewNoticeBanner" class="confirm-banner" style="display:none;">
+        <div>
+          <strong>Waiting for your review:</strong>
+          <span>The assistant filled <strong>Appointment Request</strong> below and focused <strong>Confirm Appointment</strong> — review the fields and click the button to finish!</span>
+        </div>
+      </div>
+    </section>
+
+    <main class="showcase-split">
+      <div>
+        <!-- FORM 1: WITH toolautosubmit -->
+        <section class="card" id="clinicSearchCard">
+          <div class="section-header-row">
+            <div>
+              <h2>Form 1: Find Open Clinics (<code>toolautosubmit</code>)</h2>
+              <p class="card-subtitle">Includes <code>toolautosubmit</code> — safe read-only lookups run right away and return matching slots.</p>
+            </div>
+            <span class="badge live">Auto-Submits</span>
+          </div>
+
+          <form id="clinicSearchForm"
+                toolname="find_open_clinics"
+                tooldescription="Search open medical clinic slots by specialty and city."
+                toolautosubmit>
+            <div style="display:flex;gap:0.55rem;flex-wrap:wrap;align-items:flex-end;">
+              <div class="form-group" style="flex:1 1 160px;margin-bottom:0;">
+                <label for="csSpecialty">Specialty</label>
+                <select id="csSpecialty" name="specialty" required>
+                  <option value="Dermatology">Dermatology</option>
+                  <option value="Sports Medicine">Sports Medicine</option>
+                  <option value="Primary Care">Primary Care</option>
+                </select>
+              </div>
+              <div class="form-group" style="flex:1 1 140px;margin-bottom:0;">
+                <label for="csCity">City</label>
+                <select id="csCity" name="city" required>
+                  <option value="Seattle">Seattle</option>
+                  <option value="Bellevue">Bellevue</option>
+                  <option value="Portland">Portland</option>
+                </select>
+              </div>
+              <button type="submit" class="btn btn-primary">Search Slots</button>
+            </div>
+          </form>
+
+          <div id="clinicResultsGrid" class="option-grid" style="margin-top:0.8rem;"></div>
+
+          <details style="margin-top:0.65rem;font-size:0.76rem;color:var(--text-secondary);">
+            <summary style="cursor:pointer;font-weight:600;">See HTML markup (<code>toolautosubmit</code> enabled)</summary>
+            <pre class="code-block" style="margin-top:0.35rem;">&lt;form toolname="find_open_clinics"
+      tooldescription="Search open medical clinic slots by specialty and city."
+      <strong>toolautosubmit</strong>&gt;
+  &lt;select name="specialty" required&gt;...&lt;/select&gt;
+  &lt;select name="city" required&gt;...&lt;/select&gt;
+  &lt;button type="submit"&gt;Search Slots&lt;/button&gt;
+&lt;/form&gt;</pre>
+          </details>
+        </section>
+
+        <!-- FORM 2: WITHOUT toolautosubmit (Human-Reviewed Submit) -->
+        <section class="card" id="bookingFormCard">
+          <div class="section-header-row">
+            <div>
+              <h2>Form 2: Request Appointment (Human-Reviewed Submit)</h2>
+              <p class="card-subtitle">Omits <code>toolautosubmit</code> — the assistant fills every field, highlights the form, and pauses until <strong>you</strong> click Confirm.</p>
+            </div>
+            <span class="badge kind-sensitive">Pauses for Human Click</span>
+          </div>
+
+          <form id="appointmentForm"
+                toolname="request_appointment"
+                tooldescription="Fill an appointment request with patient name, clinician, preferred window, and visit reason.">
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="apPatient">Patient Name</label>
+                <input type="text" id="apPatient" name="patientName" placeholder="e.g. Jordan Lee" required />
+              </div>
+              <div class="form-group">
+                <label for="apDoctor">Clinician</label>
+                <select id="apDoctor" name="clinician" required>
+                  <option value="Dr. Maya Patel (Dermatology)">Dr. Maya Patel (Dermatology)</option>
+                  <option value="Dr. Liam Chen (Sports Medicine)">Dr. Liam Chen (Sports Medicine)</option>
+                  <option value="Dr. Elena Rossi (Primary Care)">Dr. Elena Rossi (Primary Care)</option>
+                </select>
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="apWindow">Preferred Window</label>
+                <select id="apWindow" name="timeWindow" required>
+                  <option value="Thursday · 9:30 AM">Thursday · 9:30 AM</option>
+                  <option value="Thursday · 2:15 PM">Thursday · 2:15 PM</option>
+                  <option value="Friday · 10:45 AM">Friday · 10:45 AM</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="apReason">Reason for Visit</label>
+                <input type="text" id="apReason" name="reason" placeholder="e.g. Annual skin check" required />
+              </div>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
+              <span id="appointmentSavedBadge" style="font-size:0.8rem;color:var(--success-color);font-weight:600;"></span>
+              <button type="submit" id="confirmAppointmentBtn" class="btn btn-primary">Confirm Appointment</button>
+            </div>
+          </form>
+
+          <details style="margin-top:0.65rem;font-size:0.76rem;color:var(--text-secondary);">
+            <summary style="cursor:pointer;font-weight:600;">See HTML markup (<code>toolautosubmit</code> omitted → human review)</summary>
+            <pre class="code-block" style="margin-top:0.35rem;">&lt;!-- No toolautosubmit attribute: browser fills inputs, applies :tool-form-active,
+     focuses the submit button, and waits for the user to submit --&gt;
+&lt;form toolname="request_appointment"
+      tooldescription="Fill an appointment request..."&gt;
+  &lt;input name="patientName" required&gt;
+  &lt;select name="clinician" required&gt;...&lt;/select&gt;
+  &lt;button type="submit"&gt;Confirm Appointment&lt;/button&gt;
+&lt;/form&gt;</pre>
+          </details>
+        </section>
+
+        <!-- FORM 3: Copay Calculator (Auto-Submit) -->
+        <section class="card" id="copayCard" style="margin-bottom:0;">
+          <div class="section-header-row">
+            <div>
+              <h2>Form 3: Prescription Copay Lookup (<code>toolautosubmit</code>)</h2>
+              <p class="card-subtitle">Another zero-JS lookup form — browser automatically derives the schema from <code>&lt;label&gt;</code> and <code>&lt;select&gt;</code> elements.</p>
+            </div>
+            <span class="badge live">Auto-Submits</span>
+          </div>
+
+          <form id="copayForm"
+                toolname="estimate_rx_copay"
+                tooldescription="Estimate prescription copay and mail-order savings by tier and supply length."
+                toolautosubmit>
+            <div style="display:flex;gap:0.55rem;flex-wrap:wrap;align-items:flex-end;">
+              <div class="form-group" style="flex:1 1 150px;margin-bottom:0;">
+                <label for="rxTier">Formulary Tier</label>
+                <select id="rxTier" name="tier">
+                  <option value="Generic (Tier 1)">Generic (Tier 1)</option>
+                  <option value="Preferred Brand (Tier 2)">Preferred Brand (Tier 2)</option>
+                </select>
+              </div>
+              <div class="form-group" style="flex:1 1 130px;margin-bottom:0;">
+                <label for="rxSupply">Supply Days</label>
+                <select id="rxSupply" name="supplyDays">
+                  <option value="30">30-Day Retail</option>
+                  <option value="90" selected>90-Day Mail Order</option>
+                </select>
+              </div>
+              <button type="submit" class="btn btn-primary">Check Copay</button>
+            </div>
+          </form>
+          <div id="copayOutput" style="margin-top:0.6rem;font-size:0.82rem;color:var(--text-secondary);"></div>
+        </section>
+      </div>
+
+      <!-- RIGHT: Live Form Activity & Auto-Derived Schemas -->
+      <aside class="inspector-sticky">
+        <section class="card" style="margin-bottom:0;">
+          <div class="section-header-row" style="margin-bottom:0.55rem;">
+            <div>
+              <h2>Under the Hood</h2>
+              <p class="card-subtitle" style="margin:0;">Browser-derived schemas from plain HTML.</p>
+            </div>
+            <span class="badge live" id="formCallCounter">0 actions</span>
+          </div>
+
+          <div class="inspector-tabs">
+            <button type="button" class="inspector-tab is-active" id="tabFormsActivity">Activity (<span id="formsTraceCount">0</span>)</button>
+            <button type="button" class="inspector-tab" id="tabFormsSchemas">Derived Schemas (3)</button>
+          </div>
+
+          <div id="formsActivityPane">
+            <ul id="formsActivityList" class="audit-list"></ul>
+          </div>
+
+          <div id="formsSchemasPane" style="display:none;">
+            <p style="font-size:0.76rem;color:var(--text-muted);margin:0 0 0.5rem;">Notice no JavaScript schema was written — each JSON Schema below was extracted straight from the HTML form controls:</p>
+            <div id="derivedSchemasList" class="tool-map-list"></div>
+          </div>
+        </section>
+      </aside>
+    </main>
+
+    <footer>
+      <p><a href="../">← Dynamic JS Tools</a> · <a href="../multi-tab/">Cross-Tab Assistant →</a></p>
+    </footer>
+  </div>
+
+  <script src="../nav.js?v=3"></script>
+  <script src="../runtime.js?v=3"></script>
+  <script src="script.js?v=3"></script>
+</body>
+
+</html>

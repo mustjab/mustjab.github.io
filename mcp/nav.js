@@ -21,11 +21,13 @@
     return './';
   }
 
-  function detectActivePage() {
+  function detectActiveRoute() {
     const path = (window.location.pathname || '').replace(/\\/g, '/').toLowerCase();
-    if (path.includes('/mcp/commerce')) return 'commerce';
-    if (path.includes('/mcp/security')) return 'security';
-    return 'playground';
+    if (path.includes('/mcp/forms')) return { section: 'forms', mode: 'playground' };
+    if (path.includes('/mcp/multi-tab')) return { section: 'multi-tab', mode: 'playground' };
+    if (path.includes('/mcp/speed')) return { section: 'js', mode: 'speed' };
+    if (path.includes('/mcp/quality')) return { section: 'js', mode: 'quality' };
+    return { section: 'js', mode: 'playground' };
   }
 
   function routeHref(base, subpath) {
@@ -72,19 +74,25 @@
     if (!navEl) return;
 
     const base = getMcpBasePrefix();
-    const activeId = detectActivePage();
+    const { section, mode } = detectActiveRoute();
     const aiHref = window.location.protocol === 'file:' ? `${base}../ai/index.htm` : `${base}../ai/`;
 
     const pages = [
+      { id: 'js', label: 'JS Tools', href: routeHref(base, '') },
+      { id: 'forms', label: 'HTML Forms', href: routeHref(base, 'forms/') },
+      { id: 'multi-tab', label: 'Cross-Tab', href: routeHref(base, 'multi-tab/') },
+    ];
+
+    const modes = [
       { id: 'playground', label: 'Playground', href: routeHref(base, '') },
-      { id: 'commerce', label: 'Commerce Storefront', href: routeHref(base, 'commerce/') },
-      { id: 'security', label: 'Binding & Security', href: routeHref(base, 'security/') },
+      { id: 'speed', label: 'Speed', href: routeHref(base, 'speed/') },
+      { id: 'quality', label: 'Quality', href: routeHref(base, 'quality/') },
     ];
 
     const brandIcon = `<span class="demo-nav-brand"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 5.5L8 2.5l5 3v5L8 13.5l-5-3v-5Z"/><path d="M8 8v5.5M3 5.5L8 8l5-2.5"/></svg>WebMCP</span>`;
     const primaryLinks = pages
       .map((item) => {
-        const active = item.id === activeId;
+        const active = mode === 'playground' && item.id === section;
         return `<a href="${item.href}" class="nav-api-pill${active ? ' is-active' : ''}"${active ? ' aria-current="page"' : ''}>${item.label}</a>`;
       })
       .join('');
@@ -99,6 +107,40 @@
       `<a href="${aiHref}" class="nav-api-pill" title="Built-in AI Demos">Built-in AI →</a>` +
       `<button type="button" class="nav-theme-toggle" title="Switch to ${activeTheme === 'dark' ? 'light' : 'dark'} theme" aria-label="Toggle color theme">${activeTheme === 'dark' ? sunIcon : moonIcon}</button>` +
       `</div>`;
+
+    // Mount [Playground | Speed | Quality] mode tabs in header (matching /ai/*)
+    const headerEl = document.querySelector('.container > header');
+    if (headerEl) {
+      const existing = headerEl.querySelector('.header-mode-tabs');
+      if (existing) existing.remove();
+      const tabsNav = document.createElement('nav');
+      tabsNav.className = 'header-mode-tabs';
+      tabsNav.setAttribute('aria-label', 'WebMCP views');
+      tabsNav.innerHTML = modes
+        .map((m) => {
+          const isActive = m.id === mode;
+          return `<a href="${m.href}" class="header-mode-tab${isActive ? ' is-active' : ''}"${isActive ? ' aria-current="page"' : ''}>${m.label}</a>`;
+        })
+        .join('');
+
+      const h1 = headerEl.querySelector('h1');
+      if (h1) {
+        let titleGroup = headerEl.querySelector('.header-title-group');
+        if (!titleGroup) {
+          titleGroup = document.createElement('div');
+          titleGroup.className = 'header-title-group';
+          const h1Container = h1.parentElement === headerEl ? null : h1.parentElement;
+          if (h1Container) {
+            h1Container.classList.add('header-title-group');
+            titleGroup = h1Container;
+          } else {
+            headerEl.insertBefore(titleGroup, h1);
+            titleGroup.appendChild(h1);
+          }
+        }
+        titleGroup.appendChild(tabsNav);
+      }
+    }
 
     const themeBtn = navEl.querySelector('.nav-theme-toggle');
     if (themeBtn) {

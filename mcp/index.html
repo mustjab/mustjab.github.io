@@ -4,9 +4,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="WebMCP Imperative API Playground (document.modelContext)">
-  <title>WebMCP Playground — document.modelContext</title>
-  <link rel="stylesheet" href="style.css">
+  <meta http-equiv="origin-trial" content="AzfmQd5WeCR1czyG5r870L/lVteg6zZW240+bw4KWXXMJWNHC1DvPbBhkPNEIbKoPykxzUFsVBTlfLH0MnFuUFIAAABpeyJvcmlnaW4iOiJodHRwczovL211c3RqYWIuZ2l0aHViLmlvOjQ0MyIsImZlYXR1cmUiOiJBSVByb21wdEFQSSIsImV4cGlyeSI6MTgwMjkwNzc4NCwiaXNTdWJkb21haW4iOnRydWV9">
+  <meta name="description" content="Interactive WebMCP Trip Concierge — see how websites expose structured JavaScript and HTML form tools to AI agents via document.modelContext.">
+  <title>Wayfarer Trip Concierge — Interactive WebMCP Demo</title>
+  <link rel="stylesheet" href="style.css?v=2">
   <link rel="stylesheet" href="../ai/theme.css?v=4">
   <link rel="icon" href="../icon.png">
 </head>
@@ -15,85 +16,190 @@
   <div class="container">
     <nav class="demo-nav" aria-label="WebMCP demos navigation"></nav>
 
-    <header>
-      <h1>WebMCP Imperative Playground</h1>
-      <p class="subtitle">Document-bound website tool registration, discovery, and execution via <code>document.modelContext</code></p>
-      <div class="api-status" id="apiStatus">
-        <span class="status-indicator" id="statusIndicator"></span>
-        <span id="statusText">Checking <code>document.modelContext</code>...</span>
+    <header class="hero-header">
+      <div>
+        <h1>Wayfarer Travel Planner</h1>
+        <p class="subtitle">Pick a task below to watch an AI agent plan your trip directly through the page instead of clicking around</p>
+      </div>
+      <div class="hero-badges">
+        <div class="api-status" id="apiStatus">
+          <span class="status-indicator" id="statusIndicator"></span>
+          <span id="statusText">Loading tools...</span>
+        </div>
       </div>
     </header>
 
-    <main>
-      <section class="card">
-        <div class="live-banner" id="pageBanner" data-banner-level="info">
-          <div>
-            <strong>Live Workspace Banner:</strong>
-            <span id="pageBannerText">Ready for local or browser-agent WebMCP tool invocations.</span>
-          </div>
-          <span class="badge live" id="invocationCounter">0 invocations</span>
+    <!-- Plain-English "Try an Assistant Task" Launcher -->
+    <section class="task-launcher-card" aria-labelledby="chooseTaskHeading">
+      <div class="section-header-row" style="margin-bottom:0.6rem;">
+        <div>
+          <h2 id="chooseTaskHeading" style="font-size:0.98rem;margin:0;">Try an AI Task — Watch the Page Respond Instantly</h2>
+          <p class="card-subtitle" style="margin:0;">Instead of taking screenshots and guessing where to click, the assistant calls actions exposed by this page.</p>
         </div>
+        <button type="button" id="resetTripBtn" class="btn btn-small">Reset Trip</button>
+      </div>
 
-        <div class="section-header-row">
+      <div class="task-cards-grid" id="taskCardsGrid">
+        <button type="button" class="task-preset-card" data-task-id="tokyoOffsite">
           <div>
-            <h2>Registered Document Tools (<span id="registeredCount">0</span>)</h2>
-            <p class="card-subtitle">Each registration binds a live tool definition to this document's <code>document.modelContext</code>.</p>
+            <div class="task-preset-card__title">
+              <span>4 Nights in Tokyo</span>
+              <span class="badge live">Under $2,000</span>
+            </div>
+            <div class="task-preset-card__desc">Pick a nonstop Tokyo flight, a boutique stay in Shibuya, and apply the 15% miles discount.</div>
           </div>
-          <div class="button-group">
-            <button type="button" id="refreshToolsBtn" class="btn btn-small">Refresh <code>getTools()</code></button>
-            <button type="button" id="reregisterBtn" class="btn btn-small">Abort &amp; Re-register All</button>
+        </button>
+
+        <button type="button" class="task-preset-card" data-task-id="lisbonEscape">
+          <div>
+            <div class="task-preset-card__title">
+              <span>Weekend in Lisbon</span>
+              <span class="badge live">Direct</span>
+            </div>
+            <div class="task-preset-card__desc">Switch destination to Lisbon and add the lowest nonstop flight + top-rated Alfama hotel.</div>
           </div>
+        </button>
+
+        <button type="button" class="task-preset-card" data-task-id="reykjavikSpa">
+          <div>
+            <div class="task-preset-card__title">
+              <span>3 Nights in Reykjavik</span>
+              <span class="badge kind-action">Contextual</span>
+            </div>
+            <div class="task-preset-card__desc">Select an Icelandair flight + harbor hotel — unlocks contextual discount &amp; hold tools automatically.</div>
+          </div>
+        </button>
+
+        <button type="button" class="task-preset-card" data-task-id="holdQuoteSensitive">
+          <div>
+            <div class="task-preset-card__title">
+              <span>Hold Price for 24h</span>
+              <span class="badge kind-sensitive">Asks You First</span>
+            </div>
+            <div class="task-preset-card__desc">Lock today's trip price — shows how the page asks your permission before committing.</div>
+          </div>
+        </button>
+      </div>
+
+      <form class="agent-prompt-row" id="freeformAgentForm">
+        <input type="text" id="freeformPromptInput" placeholder="Or type a request… e.g. 'Plan 3 nights in Reykjavik with the CORP10 discount'" aria-label="Ask the travel assistant" />
+        <button type="submit" id="runPromptBtn" class="btn btn-primary">Ask Assistant</button>
+      </form>
+
+      <div id="sensitiveConfirmBanner" class="confirm-banner" style="display:none;">
+        <div>
+          <strong>Permission requested:</strong>
+          <span id="sensitiveConfirmText">Place a 24-hour price hold on this trip?</span>
         </div>
+        <div class="button-group">
+          <button type="button" id="approveSensitiveBtn" class="btn btn-primary btn-small">Approve Hold</button>
+          <button type="button" id="cancelSensitiveBtn" class="btn btn-small">Decline</button>
+        </div>
+      </div>
 
-        <div id="toolCatalogGrid" class="tool-list"></div>
-      </section>
+      <div id="stepRibbon" class="step-ribbon" style="display:none;">
+        <div class="step-pills" id="stepPills"></div>
+        <span id="stepSummaryText" style="color:var(--text-secondary);font-size:0.8rem;font-weight:500;"></span>
+      </div>
+    </section>
 
-      <div class="grid-2">
-        <section class="card">
-          <h2>Execute Registered Tool Locally</h2>
-          <p class="card-subtitle">Calls <code>document.modelContext.executeTool(tool, input)</code> using the live <code>Tool</code> handle.</p>
-          <div class="form-group">
-            <label for="selectedToolSelect">Target Tool</label>
-            <select id="selectedToolSelect"></select>
+    <main class="showcase-split">
+      <!-- LEFT COLUMN: Clean Travel App -->
+      <div>
+        <section class="card" id="searchSectionCard">
+          <div class="section-header-row">
+            <div>
+              <h2>Flights &amp; Boutique Stays</h2>
+              <p class="card-subtitle">Click manually as a traveler, or pick an AI task above and watch it update live.</p>
+            </div>
+            <label style="display:inline-flex;align-items:center;gap:0.35rem;font-size:0.8rem;cursor:pointer;">
+              <input type="checkbox" id="nonstopOnlyToggle" />
+              Nonstop only
+            </label>
           </div>
-          <div class="form-group">
-            <label for="toolInputJson">Input Arguments (JSON Object)</label>
-            <textarea id="toolInputJson" class="mono-input" rows="4" spellcheck="false"></textarea>
-          </div>
-          <div class="button-group">
-            <button type="button" id="executeToolBtn" class="btn btn-primary">Execute Tool</button>
-          </div>
-          <div style="margin-top: 0.85rem;">
-            <pre id="lastExecutionOutput" class="code-block">No local execution yet.</pre>
-          </div>
+
+          <div class="pill-bar" id="cityPillBar" role="tablist" aria-label="Destination city" style="margin-bottom:0.85rem;"></div>
+
+          <h3 style="font-size:0.78rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-muted);margin:0 0 0.45rem;">Flights</h3>
+          <div id="flightsGrid" class="option-grid" style="margin-bottom:0.95rem;"></div>
+
+          <h3 style="font-size:0.78rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-muted);margin:0 0 0.45rem;">Hotels</h3>
+          <div id="staysGrid" class="option-grid"></div>
         </section>
 
-        <section class="card">
-          <h2>Workspace Task Board (Mutated by Tools)</h2>
-          <p class="card-subtitle">Browser agents and in-page callers mutate this live state when invoking registered tools.</p>
-          <ul id="workspaceTaskList" class="task-list"></ul>
+        <section class="card" id="itinerarySectionCard">
+          <div class="section-header-row">
+            <div>
+              <h2>Your Trip Summary</h2>
+              <p class="card-subtitle">Shared live between you and the assistant.</p>
+            </div>
+            <div class="button-group">
+              <span class="badge" id="holdStatusBadge">No price hold</span>
+              <span class="badge live" id="itineraryTotalBadge">$0</span>
+            </div>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;font-size:0.79rem;color:var(--text-secondary);">
+            <span id="budgetSummaryLabel">$0 of $2,200 trip budget</span>
+            <div class="pill-bar">
+              <span style="font-size:0.74rem;color:var(--text-muted);">Discounts:</span>
+              <button type="button" class="filter-pill" data-perk-code="MILES15" style="padding:0.12rem 0.5rem;font-size:0.72rem;">MILES15 (−15%)</button>
+              <button type="button" class="filter-pill" data-perk-code="CORP10" style="padding:0.12rem 0.5rem;font-size:0.72rem;">CORP10 (−10%)</button>
+            </div>
+          </div>
+          <div class="budget-meter" aria-hidden="true">
+            <div class="budget-meter__fill" id="budgetMeterFill" style="width:0%;"></div>
+          </div>
+
+          <ul id="itineraryList" class="task-list" style="margin-top:0.65rem;"></ul>
+
+          <div id="contextualToolsNotice" style="margin-top:0.7rem;padding:0.55rem 0.75rem;border-radius:var(--radius-sm);background:var(--surface);border:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:0.5rem;font-size:0.79rem;">
+            <span id="contextualToolsText">Select a flight or hotel to dynamically register checkout tools (<code>apply_loyalty_perk</code>, <code>hold_itinerary_quote</code>).</span>
+            <span class="badge" id="contextualToolsBadge">4 base tools</span>
+          </div>
         </section>
       </div>
 
-      <section class="card">
-        <div class="section-header-row">
-          <div>
-            <h2>Live Invocation &amp; Event Audit Log</h2>
-            <p class="card-subtitle">Captures every tool execution and <code>toolchange</code> / <code>toolactivated</code> events.</p>
+      <!-- RIGHT COLUMN: Plain-English Activity Feed + Clean Site Tools -->
+      <aside class="inspector-sticky">
+        <section class="card" style="margin-bottom:0;">
+          <div class="section-header-row" style="margin-bottom:0.55rem;">
+            <div>
+              <h2>Under the Hood</h2>
+              <p class="card-subtitle" style="margin:0;">What the assistant called on this page.</p>
+            </div>
+            <span class="badge live" id="invocationCounter">0 actions</span>
           </div>
-          <button type="button" id="clearAuditBtn" class="btn btn-small">Clear Log</button>
-        </div>
-        <ul id="auditLogList" class="audit-list"></ul>
-      </section>
+
+          <div class="inspector-tabs" role="tablist">
+            <button type="button" class="inspector-tab is-active" id="tabBtnTrace" data-tab="trace">Activity (<span id="traceCount">0</span>)</button>
+            <button type="button" class="inspector-tab" id="tabBtnTools" data-tab="tools">Page Tools (<span id="registeredCount">0</span>)</button>
+          </div>
+
+          <div id="inspectorTracePane">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;">
+              <span style="font-size:0.76rem;color:var(--text-muted);">Live step-by-step log</span>
+              <button type="button" id="clearAuditBtn" class="btn btn-small">Clear</button>
+            </div>
+            <ul id="auditLogList" class="audit-list"></ul>
+          </div>
+
+          <div id="inspectorToolsPane" style="display:none;">
+            <p style="font-size:0.76rem;color:var(--text-muted);margin:0 0 0.55rem;">Actions this webpage exposes to AI assistants:</p>
+            <div id="toolMapContainer" class="tool-map-list"></div>
+          </div>
+        </section>
+      </aside>
     </main>
 
     <footer>
-      <p>WebMCP (<code>document.modelContext</code>) Test Suite | <a href="commerce/">Commerce Storefront</a> · <a href="security/">Binding &amp; Security Harness</a></p>
+      <p><a href="forms/">Zero-JS HTML Forms Studio →</a> · <a href="multi-tab/">Cross-Tab Assistant →</a> · <a href="quality/">Conformance Suite →</a></p>
     </footer>
   </div>
 
-  <script src="nav.js?v=1"></script>
-  <script src="script.js"></script>
+  <script src="nav.js?v=2"></script>
+  <script src="runtime.js?v=2"></script>
+  <script src="script.js?v=2"></script>
 </body>
 
 </html>

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="origin-trial" content="AzfmQd5WeCR1czyG5r870L/lVteg6zZW240+bw4KWXXMJWNHC1DvPbBhkPNEIbKoPykxzUFsVBTlfLH0MnFuUFIAAABpeyJvcmlnaW4iOiJodHRwczovL211c3RqYWIuZ2l0aHViLmlvOjQ0MyIsImZlYXR1cmUiOiJBSVByb21wdEFQSSIsImV4cGlyeSI6MTgwMjkwNzc4NCwiaXNTdWJkb21haW4iOnRydWV9">
+  <meta name="description" content="WebMCP Browser Conformance &amp; Regression Suite — automated checks for registration, 12 KB schemas, signals, forms, frame isolation, and AI tool calling.">
+  <title>WebMCP - Quality &amp; Conformance Suite</title>
+  <link rel="stylesheet" href="../../ai/benchmark.css?v=2">
+  <link rel="stylesheet" href="../style.css?v=3">
+  <link rel="stylesheet" href="../../ai/theme.css?v=4">
+  <link rel="icon" href="../../icon.png">
+</head>
+
+<body>
+  <div class="container">
+    <nav class="demo-nav" aria-label="WebMCP demos navigation"></nav>
+
+    <header>
+      <h1>WebMCP - Conformance &amp; Quality</h1>
+      <p class="subtitle">Automated regression checks for <code>document.modelContext</code>, large schemas, signals, declarative forms, and AI tool selection</p>
+      <div class="api-status" id="apiStatus">
+        <span class="status-indicator" id="statusIndicator"></span>
+        <span id="statusText">Checking WebMCP support...</span>
+      </div>
+    </header>
+
+    <main>
+      <section class="card">
+        <div class="bench-top-bar">
+          <div class="bench-label-group">
+            <label for="suiteSelect">Regression Suite</label>
+            <select id="suiteSelect">
+              <option value="all" selected>Full Suite (Core + Lifecycle + Forms + AI — 16 checks)</option>
+              <option value="core">Core Registration &amp; Schema Fidelity (6 checks)</option>
+              <option value="lifecycle">Lifecycle, Cancellation &amp; Frame Isolation (6 checks)</option>
+              <option value="forms">Declarative HTML Forms &amp; AI Selection (4 checks)</option>
+            </select>
+          </div>
+
+          <div class="bench-controls">
+            <button id="startTest" class="btn btn-primary" type="button">Run Regression Suite</button>
+            <button id="copyBtn" class="btn" type="button" disabled>Copy Report</button>
+            <button id="clearResults" class="btn btn-small" type="button">Clear</button>
+          </div>
+        </div>
+
+        <div class="score-grid">
+          <div class="score-item score-item--hero">
+            <div class="score-label">Overall Pass Rate</div>
+            <div class="score-value"><span id="scorePercent">—</span></div>
+            <div class="score-sub" id="overallSub">0 / 0 checks run</div>
+          </div>
+          <div class="score-item">
+            <div class="score-label">Core &amp; 12 KB Schema</div>
+            <div class="score-value" id="coreScore">—</div>
+            <div class="score-sub">Registration, UTF-8 &amp; annotations</div>
+          </div>
+          <div class="score-item">
+            <div class="score-label">Lifecycle &amp; Signals</div>
+            <div class="score-value" id="lifecycleScore">—</div>
+            <div class="score-sub">Abort, stale handles &amp; iframes</div>
+          </div>
+          <div class="score-item">
+            <div class="score-label">Forms &amp; AI Selection</div>
+            <div class="score-value" id="formsScore">—</div>
+            <div class="score-sub"><code>&lt;form toolname&gt;</code> &amp; Prompt API</div>
+          </div>
+        </div>
+
+        <div class="progress-bar-track">
+          <div class="progress-bar-fill" id="progressBar"></div>
+        </div>
+
+        <div id="caseResultsList" class="quality-case-list"></div>
+
+        <!-- Hidden fixture mount for automated form & iframe checks -->
+        <div id="testFixtureHost" style="position:absolute;left:-9999px;top:0;width:1px;height:1px;overflow:hidden;" aria-hidden="true"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../nav.js?v=3"></script>
+  <script src="../runtime.js?v=3"></script>
+  <script src="quality.js?v=3"></script>
+</body>
+
+</html>

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Cross-Tab &amp; Split View WebMCP Demo — open the Companion Tab in Browser Split View and watch one tab discover and execute tools in the other.">
+  <title>Cross-Tab Assistant — Split View WebMCP Demo</title>
+  <link rel="stylesheet" href="../style.css?v=3">
+  <link rel="stylesheet" href="../../ai/theme.css?v=4">
+  <link rel="icon" href="../../icon.png">
+</head>
+
+<body>
+  <div class="container">
+    <nav class="demo-nav" aria-label="WebMCP demos navigation"></nav>
+
+    <header class="hero-header">
+      <div>
+        <h1>Cross-Tab Assistant</h1>
+        <p class="subtitle">Open the Companion Tab in Browser Split View to watch one tab discover and invoke tools in the other</p>
+      </div>
+      <div class="hero-badges">
+        <div class="api-status">
+          <span class="status-indicator available" id="statusIndicator"></span>
+          <span id="statusText">Inline preview · 4 tools</span>
+        </div>
+      </div>
+    </header>
+
+    <section class="task-launcher-card" aria-labelledby="multiTabHeading">
+      <div class="section-header-row" style="margin-bottom:0.65rem;">
+        <div>
+          <h2 id="multiTabHeading" style="font-size:0.98rem;margin:0;">One Tab Controlling Another — Live Cross-Window &amp; Split Screen</h2>
+          <p class="card-subtitle" style="margin:0;" id="splitHintText">
+            Click <strong>Pop Out Companion Window ↗</strong> below (or right-click it → <strong>Open link in split screen window</strong> in Edge) — both views pair automatically.
+          </p>
+        </div>
+        <div class="button-group">
+          <a href="companion.html" id="openSplitLink" class="btn btn-primary btn-small" style="text-decoration:none;">Pop Out Companion Window ↗</a>
+          <button type="button" id="resetCrossTabBtn" class="btn btn-small">Reset Both</button>
+        </div>
+      </div>
+
+      <div class="task-cards-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));">
+        <button type="button" class="task-preset-card" data-xtab-task="findAndBlockDates">
+          <div>
+            <div class="task-preset-card__title">
+              <span>1. Check &amp; Block Open Days</span>
+              <span class="badge live">Calendar Tab</span>
+            </div>
+            <div class="task-preset-card__desc">Query the companion tab for open weekdays, then reserve Thursday &amp; Friday for "Tokyo Summit".</div>
+          </div>
+        </button>
+
+        <button type="button" class="task-preset-card" data-xtab-task="checkAndLogExpenses">
+          <div>
+            <div class="task-preset-card__title">
+              <span>2. Verify Budget &amp; Log Trip</span>
+              <span class="badge kind-action">Expense Tab</span>
+            </div>
+            <div class="task-preset-card__desc">Read remaining Q4 budget from the companion tab, then log $890 Flight + $530 Hotel receipts.</div>
+          </div>
+        </button>
+
+        <button type="button" class="task-preset-card" data-xtab-task="fullCrossTabSync">
+          <div>
+            <div class="task-preset-card__title">
+              <span>3. Full Cross-Tab Plan</span>
+              <span class="badge live">4 Remote Calls</span>
+            </div>
+            <div class="task-preset-card__desc">Read free dates + remaining Q4 budget from the companion tab, book matching trip, and sync both back!</div>
+          </div>
+        </button>
+      </div>
+    </section>
+
+    <main id="xtabMainLayout" class="showcase-split" style="grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);">
+      <!-- LEFT (or Full-Width when paired with external Split View tab!): Controller Tab -->
+      <section class="card" style="margin-bottom:0;">
+        <div class="section-header-row">
+          <div>
+            <h2>Controller Tab (This Pane)</h2>
+            <p class="card-subtitle" style="margin:0;" id="controllerSubtext">Discovers &amp; invokes tools exposed on the Companion Tab's <code>document.modelContext</code>.</p>
+          </div>
+          <span class="badge live" id="xtabCallBadge">0 remote calls</span>
+        </div>
+
+        <div id="pairedSplitNotice" style="display:none;margin-bottom:0.75rem;padding:0.6rem 0.8rem;border-radius:var(--radius-sm);background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.38);font-size:0.81rem;color:var(--success-color);font-weight:600;">
+          ✓ Paired live with external Companion Tab / Window — click any workflow above to drive it!
+        </div>
+
+        <div style="margin-bottom:0.7rem;">
+          <div style="font-size:0.75rem;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.03em;margin-bottom:0.35rem;">Tools Discovered on Companion Tab</div>
+          <div id="remoteToolChips" class="pill-bar"></div>
+        </div>
+
+        <div style="font-size:0.75rem;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.03em;margin-bottom:0.35rem;">Cross-Tab Activity Log</div>
+        <ul id="xtabLogList" class="audit-list"></ul>
+      </section>
+
+      <!-- RIGHT: Inline Preview (automatically hidden whenever an external Split View / Tab peer connects!) -->
+      <div id="inlineCompanionWrap" class="card" style="padding:0;overflow:hidden;margin-bottom:0;">
+        <iframe id="inlineCompanionFrame" src="companion.html" title="Companion Calendar and Expense App" style="width:100%;height:470px;border:none;display:block;background:transparent;"></iframe>
+      </div>
+    </main>
+
+    <footer>
+      <p><a href="../">← Dynamic JS Tools</a> · <a href="../forms/">HTML Forms Studio</a> · <a href="../quality/">Conformance Suite →</a></p>
+    </footer>
+  </div>
+
+  <script src="../nav.js?v=3"></script>
+  <script src="../runtime.js?v=3"></script>
+  <script src="script.js?v=3"></script>
+</body>
+
+</html>

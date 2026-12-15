@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="WebMCP Latency &amp; Scale Speed Benchmark — measure registration, discovery, JS vs. HTML form execution, and AbortController churn.">
+  <title>WebMCP - Speed Benchmark</title>
+  <link rel="stylesheet" href="../../ai/benchmark.css?v=2">
+  <link rel="stylesheet" href="../style.css?v=3">
+  <link rel="stylesheet" href="../../ai/theme.css?v=4">
+  <link rel="icon" href="../../icon.png">
+</head>
+
+<body>
+  <div class="container">
+    <nav class="demo-nav" aria-label="WebMCP demos navigation"></nav>
+
+    <header>
+      <h1>WebMCP - Speed Benchmark</h1>
+      <p class="subtitle">Measure <code>executeTool()</code> dispatch overhead, 25-tool batch registration, 12 KB schema discovery, and dynamic churn</p>
+      <div class="api-status" id="apiStatus">
+        <span class="status-indicator" id="statusIndicator"></span>
+        <span id="statusText">Checking WebMCP support...</span>
+      </div>
+    </header>
+
+    <main>
+      <section class="card">
+        <div class="bench-top-bar">
+          <div class="bench-controls">
+            <button id="benchBtn" class="btn btn-primary" type="button">Measure All (5 Runs)</button>
+            <button id="copyTsvBtn" class="btn" type="button" disabled>Copy TSV</button>
+            <button id="saveBaselineBtn" class="btn" type="button" disabled>Save Baseline</button>
+            <button id="clearBaselinesBtn" class="btn btn-small" type="button">Clear Baselines</button>
+          </div>
+          <div class="bench-label-group">
+            <label for="buildLabel">Build / Label</label>
+            <input type="text" id="buildLabel" placeholder="e.g. Canary 161.0.4467.0" autocomplete="off">
+          </div>
+        </div>
+
+        <div class="score-grid">
+          <div class="score-item score-item--hero">
+            <div class="score-label">JS Tool Dispatch</div>
+            <div class="score-value"><span id="heroExecMs">—</span> <span class="metric-unit">ms</span></div>
+            <div class="score-sub">Mean per call (40 warm calls × 5 runs)</div>
+          </div>
+          <div class="score-item">
+            <div class="score-label">25-Tool Batch + getTools</div>
+            <div class="score-value"><span id="heroBatchMs">—</span> <span class="metric-unit">ms</span></div>
+            <div class="score-sub">Register 25 tools + read catalog</div>
+          </div>
+          <div class="score-item">
+            <div class="score-label">HTML Form Round-Trip</div>
+            <div class="score-value"><span id="heroFormMs">—</span> <span class="metric-unit">ms</span></div>
+            <div class="score-sub">Fill controls + <code>respondWith</code></div>
+          </div>
+          <div class="score-item">
+            <div class="score-label">Dynamic Churn Cycle</div>
+            <div class="score-value"><span id="heroChurnMs">—</span> <span class="metric-unit">ms</span></div>
+            <div class="score-sub"><code>AbortController</code> swap (10 cycles)</div>
+          </div>
+        </div>
+
+        <div class="progress-bar-track" id="progressTrack" style="display:none;">
+          <div class="progress-bar-fill" id="progressBar"></div>
+        </div>
+
+        <table class="runs-summary-table">
+          <thead>
+            <tr>
+              <th>Metric (ms, lower is better)</th>
+              <th>Run 1</th>
+              <th>Run 2</th>
+              <th>Run 3</th>
+              <th>Run 4</th>
+              <th>Run 5</th>
+              <th>Mean</th>
+            </tr>
+          </thead>
+          <tbody id="runsTableBody">
+            <tr><td colspan="7" style="color:var(--text-muted);text-align:center;padding:1rem;">Click "Measure All (5 Runs)" to benchmark WebMCP dispatch and registration overhead.</td></tr>
+          </tbody>
+        </table>
+
+        <div id="baselineSection" style="margin-top:1rem;display:none;">
+          <h2 style="font-size:0.94rem;margin:0 0 0.4rem;">Saved Baselines</h2>
+          <table class="comparison-table">
+            <thead>
+              <tr>
+                <th>Build / Label</th>
+                <th>Mode</th>
+                <th>JS Call (ms)</th>
+                <th>25-Tool Batch (ms)</th>
+                <th>Form Call (ms)</th>
+                <th>10× Churn (ms)</th>
+              </tr>
+            </thead>
+            <tbody id="baselinesBody"></tbody>
+          </table>
+        </div>
+
+        <div id="speedFixtureHost" style="position:absolute;left:-9999px;top:0;width:1px;height:1px;overflow:hidden;" aria-hidden="true"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../nav.js?v=3"></script>
+  <script src="../runtime.js?v=3"></script>
+  <script src="speed.js?v=3"></script>
+</body>
+
+</html>
