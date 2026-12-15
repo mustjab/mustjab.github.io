@@ -220,6 +220,21 @@
       .join('');
   }
 
+  function wrapWithExternalTrace(defs) {
+    return defs.map((def) => ({
+      ...def,
+      async execute(args, options) {
+        const t0 = performance.now();
+        const out = await def.execute(args, options);
+        if (!window.__webMcpInPageExecuting) {
+          let parsed = out;
+          try { parsed = typeof out === 'string' ? JSON.parse(out) : out; } catch {}
+          recordTrace(def.name, 'browser-agent', args || {}, parsed, Math.max(1, Math.round(performance.now() - t0)), false);
+        }
+        return out;
+      },
+    }));
+  }
   async function syncContextualTools() {
     const { mc } = RT.getActiveModelContext();
     const hasTripItems = Boolean(state.selectedFlightId || state.selectedStayId);
@@ -227,7 +242,7 @@
     if (hasTripItems && !state.contextualController) {
       const ctrl = new AbortController();
       state.contextualController = ctrl;
-      for (const def of buildContextualTools()) {
+      for (const def of wrapWithExternalTrace(buildContextualTools())) {
         await mc.registerTool(def, { signal: ctrl.signal });
       }
     } else if (!hasTripItems && state.contextualController) {
@@ -833,7 +848,7 @@
 
     const { mc, isNative } = RT.getActiveModelContext();
     state.isNative = isNative;
-    const defs = buildBaseTools();
+    const defs = wrapWithExternalTrace(buildBaseTools());
     const regPromise = (async () => {
       for (const def of defs) {
         await mc.registerTool(def);
