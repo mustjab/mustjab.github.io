@@ -12,6 +12,7 @@
       this.speechAbort = null;
       this.micRecognition = null;
       this.promptAbort = null;
+      this.promptAudioSupported = true;
       this.lastTranscript = '';
       this.init();
     }
@@ -42,6 +43,7 @@
       $('stopPromptAudioBtn')?.addEventListener('click', () => this.promptAbort?.abort());
 
       this.refreshAvailability();
+      this.refreshPromptAudioAvailability();
     }
 
     selectPreset(key) {
@@ -109,6 +111,32 @@
       }
     }
 
+    async refreshPromptAudioAvailability() {
+      if (typeof helper.checkPromptAudioAvailability !== 'function') return;
+      const runBtn = $('runPromptAudioBtn');
+      const stats = $('promptAudioStats');
+      const output = $('promptAudioOutput');
+      if (runBtn) runBtn.disabled = true;
+      const res = await helper.checkPromptAudioAvailability({}, window);
+      this.promptAudioSupported = Boolean(res.supported);
+      if (this.promptAbort) {
+        return;
+      }
+      if (!res.supported) {
+        if (runBtn) runBtn.disabled = true;
+        if (stats) stats.textContent = 'Audio input unsupported by current model';
+        if (output) {
+          output.textContent =
+            'The active on-device LanguageModel supports text/image inputs only and does not advertise audio input capability (expectedInputs: [{ type: "audio" }]). Use Section 2 above (On-Device Web Speech) to transcribe audio.';
+        }
+        return;
+      }
+      if (runBtn) runBtn.disabled = false;
+      if (stats) {
+        stats.textContent = res.status === 'available' ? 'Audio input ready' : `Model ${res.status}`;
+      }
+    }
+
     async handleInstallModel() {
       const btn = $('installModelBtn');
       const opts = this.getSpeechOptions();
@@ -129,10 +157,10 @@
 
     async loadSelectedAudioBuffer() {
       if (this.customFile) {
-        return helper.decodeAudioSourceToBuffer(this.customFile);
+        return helper.decodeAudioSourceToBuffer(this.customFile, { window });
       }
       const sample = helper.SPEECH_SAMPLES[this.selectedSampleKey || 'overview'];
-      return helper.decodeAudioSourceToBuffer(`./${sample.file}`);
+      return helper.decodeAudioSourceToBuffer(`./${sample.file}`, { window });
     }
 
     setSpeechBusy(busy, statusMsg) {
@@ -144,30 +172,40 @@
 
     async transcribeSelectedAudio() {
       this.stopSpeech();
-      this.speechAbort = new AbortController();
+      const abortController = new AbortController();
+      this.speechAbort = abortController;
+      const signal = abortController.signal;
       this.setSpeechBusy(true, 'Decoding MP3...');
       if ($('speechTranscript')) $('speechTranscript').textContent = '';
 
       try {
         const opts = this.getSpeechOptions();
-        // Run model readiness/install check immediately while transient user activation is still active
+        // Run model readiness/install immediately while transient user activation is active.
         await helper.ensureSpeechModelReady(
           {
             ...opts,
             onStatus: msg => {
-              if ($('speechRunStatus')) $('speechRunStatus').textContent = msg;
+              if (!signal.aborted && $('speechRunStatus')) $('speechRunStatus').textContent = msg;
             },
           },
           window
         );
+        if (signal.aborted) {
+          throw new DOMException('Aborted', 'AbortError');
+        }
+        this.refreshAvailability();
         if ($('speechRunStatus')) $('speechRunStatus').textContent = 'Decoding MP3...';
         const audioBuffer = await this.loadSelectedAudioBuffer();
+        if (signal.aborted) {
+          throw new DOMException('Aborted', 'AbortError');
+        }
         if ($('metricDuration')) $('metricDuration').textContent = `${audioBuffer.duration.toFixed(1)}s`;
         if ($('speechRunStatus')) $('speechRunStatus').textContent = 'Streaming MP3 into SpeechRecognition...';
         const result = await helper.transcribeAudioBufferWithSpeechRecognition(audioBuffer, {
           ...opts,
+          skipModelReadyCheck: true,
           playAudio: Boolean($('playOutLoudToggle')?.checked),
-          signal: this.speechAbort.signal,
+          signal,
           onStatus: msg => {
             if ($('speechRunStatus')) $('speechRunStatus').textContent = msg;
           },
@@ -219,68 +257,103 @@
         if ($('speechTranscript')) $('speechTranscript').textContent = `Error: ${err.message || err}`;
         this.setSpeechBusy(false, 'Error');
       } finally {
-        this.speechAbort = null;
+        if (this.speechAbort === abortController) {
+          this.speechAbort = null;
+        }
       }
     }
 
-    startLiveMic() {
+    async startLiveMic() {
       this.stopSpeech();
       const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!Ctor) {
         if ($('speechTranscript')) $('speechTranscript').textContent = 'SpeechRecognition is not supported.';
         return;
       }
+      const abortController = new AbortController();
+      this.speechAbort = abortController;
+      const signal = abortController.signal;
       const opts = this.getSpeechOptions();
-      const rec = new Ctor();
-      this.micRecognition = rec;
-      rec.lang = opts.lang;
-      rec.continuous = true;
-      rec.interimResults = true;
-      if ('processLocally' in rec) rec.processLocally = opts.processLocally;
-      if ('quality' in rec) {
-        try {
-          rec.quality = opts.quality;
-        } catch {}
-      }
-
-      const t0 = performance.now();
-      let firstMs = null;
-      this.setSpeechBusy(true, 'Listening on microphone...');
-      if ($('speechTranscript')) $('speechTranscript').textContent = 'Speak into your microphone...';
-      if ($('metricDuration')) $('metricDuration').textContent = 'Live Mic';
-      if ($('metricAccuracy')) $('metricAccuracy').textContent = 'N/A';
-      if ($('metricRtf')) $('metricRtf').textContent = 'Live';
-
-      rec.onresult = event => {
-        if (firstMs === null) {
-          firstMs = Math.round(performance.now() - t0);
-          if ($('metricFirstMs')) $('metricFirstMs').textContent = `${firstMs} ms`;
+      this.setSpeechBusy(true, 'Preparing speech model...');
+      try {
+        await helper.ensureSpeechModelReady(
+          {
+            ...opts,
+            onStatus: msg => {
+              if (!signal.aborted && $('speechRunStatus')) $('speechRunStatus').textContent = msg;
+            },
+          },
+          window
+        );
+        if (signal.aborted) {
+          this.setSpeechBusy(false, 'Stopped');
+          return;
         }
-        let finals = '';
-        let interims = '';
-        for (let i = 0; i < event.results.length; i++) {
-          const r = event.results[i];
-          if (r.isFinal) finals += (finals ? ' ' : '') + r[0].transcript.trim();
-          else interims += (interims ? ' ' : '') + r[0].transcript.trim();
-        }
-        this.lastTranscript = (finals + (interims ? ` ${interims}` : '')).trim();
-        if ($('speechTranscript')) $('speechTranscript').textContent = this.lastTranscript;
-        if ($('copyTranscriptBtn')) $('copyTranscriptBtn').disabled = !this.lastTranscript;
-      };
+        this.refreshAvailability();
 
-      rec.onerror = e => {
-        if ($('speechTranscript')) $('speechTranscript').textContent = `Microphone error: ${e.error}`;
+        const rec = new Ctor();
+        this.micRecognition = rec;
+        rec.lang = opts.lang;
+        rec.continuous = true;
+        rec.interimResults = true;
+        if ('processLocally' in rec) rec.processLocally = opts.processLocally;
+        if ('quality' in rec) {
+          try {
+            rec.quality = opts.quality;
+          } catch {}
+        }
+
+        const t0 = performance.now();
+        let firstMs = null;
+        this.setSpeechBusy(true, 'Listening on microphone...');
+        if ($('speechTranscript')) $('speechTranscript').textContent = 'Speak into your microphone...';
+        if ($('metricDuration')) $('metricDuration').textContent = 'Live Mic';
+        if ($('metricAccuracy')) $('metricAccuracy').textContent = 'N/A';
+        if ($('metricRtf')) $('metricRtf').textContent = 'Live';
+
+        rec.onresult = event => {
+          if (firstMs === null) {
+            firstMs = Math.round(performance.now() - t0);
+            if ($('metricFirstMs')) $('metricFirstMs').textContent = `${firstMs} ms`;
+          }
+          let finals = '';
+          let interims = '';
+          for (let i = 0; i < event.results.length; i++) {
+            const r = event.results[i];
+            if (r.isFinal) finals += (finals ? ' ' : '') + r[0].transcript.trim();
+            else interims += (interims ? ' ' : '') + r[0].transcript.trim();
+          }
+          this.lastTranscript = (finals + (interims ? ` ${interims}` : '')).trim();
+          if ($('speechTranscript')) $('speechTranscript').textContent = this.lastTranscript;
+          if ($('copyTranscriptBtn')) $('copyTranscriptBtn').disabled = !this.lastTranscript;
+        };
+
+        rec.onerror = e => {
+          if ($('speechTranscript')) $('speechTranscript').textContent = `Microphone error: ${e.error}`;
+          this.micRecognition = null;
+          this.setSpeechBusy(false, 'Error');
+        };
+
+        rec.onend = () => {
+          if ($('metricTotalMs')) $('metricTotalMs').textContent = `${Math.round(performance.now() - t0)} ms`;
+          this.micRecognition = null;
+          this.setSpeechBusy(false, 'Done');
+        };
+
+        rec.start();
+      } catch (err) {
         this.micRecognition = null;
+        if (err?.name === 'AbortError' || signal.aborted) {
+          this.setSpeechBusy(false, 'Stopped');
+          return;
+        }
+        if ($('speechTranscript')) $('speechTranscript').textContent = `Error: ${err.message || err}`;
         this.setSpeechBusy(false, 'Error');
-      };
-
-      rec.onend = () => {
-        if ($('metricTotalMs')) $('metricTotalMs').textContent = `${Math.round(performance.now() - t0)} ms`;
-        this.micRecognition = null;
-        this.setSpeechBusy(false, 'Done');
-      };
-
-      rec.start();
+      } finally {
+        if (this.speechAbort === abortController) {
+          this.speechAbort = null;
+        }
+      }
     }
 
     stopSpeech() {
@@ -308,6 +381,7 @@
         const audioBuffer = await this.loadSelectedAudioBuffer();
         const promptText = $('audioPromptInput')?.value || 'Transcribe this audio clip verbatim.';
         const res = await helper.analyzeAudioBufferWithPromptApi(audioBuffer, promptText, {
+          window,
           signal: this.promptAbort.signal,
           onChunk: partial => {
             if ($('promptAudioOutput')) $('promptAudioOutput').textContent = partial;
@@ -326,7 +400,7 @@
         }
       } finally {
         this.promptAbort = null;
-        if ($('runPromptAudioBtn')) $('runPromptAudioBtn').disabled = false;
+        if ($('runPromptAudioBtn')) $('runPromptAudioBtn').disabled = !this.promptAudioSupported;
         if ($('stopPromptAudioBtn')) $('stopPromptAudioBtn').disabled = true;
       }
     }

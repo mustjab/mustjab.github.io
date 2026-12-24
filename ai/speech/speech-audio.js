@@ -97,30 +97,87 @@
     return { supported: true, onDeviceSupported: false, status: 'browser-default' };
   }
 
+  const PROMPT_AUDIO_SESSION_OPTIONS = {
+    expectedInputs: [{ type: 'text', languages: ['en'] }, { type: 'audio' }],
+    expectedOutputs: [{ type: 'text', languages: ['en'] }],
+  };
+
   async function ensureSpeechModelReady(options = {}, win = root) {
     const Ctor = options.SpeechRecognition || getSpeechRecognitionCtor(win);
     if (!Ctor) return;
     const lang = options.lang || 'en-US';
     const processLocally = options.processLocally ?? true;
     const quality = options.quality || 'command';
-    if (!processLocally || typeof Ctor.available !== 'function' || typeof Ctor.install !== 'function') {
+    if (!processLocally) {
       return;
     }
-    try {
-      const avail = await Ctor.available({ langs: [lang], processLocally: true, quality });
-      if (avail === 'downloadable') {
-        if (typeof options.onStatus === 'function') {
-          options.onStatus('Installing on-device speech model...');
-        }
-        const timeoutMs = options.installTimeoutMs ?? 15000;
-        await Promise.race([
-          Ctor.install({ langs: [lang], processLocally: true, quality }),
-          new Promise((_, reject) =>
-            setTimeout(() => reject(new Error('SpeechRecognition.install() timed out')), timeoutMs)
-          ),
-        ]);
+
+    // Invoke SpeechRecognition.install() directly without awaiting available()
+    // first: Blink's install() checks AvailableOnDevice internally, resolves
+    // immediately when 'available', waits on in-flight downloads when
+    // 'downloading', and consumes transient user activation synchronously when
+    // 'downloadable'.
+    if (typeof Ctor.install === 'function') {
+      if (typeof options.onStatus === 'function') {
+        options.onStatus('Ensuring on-device speech model is ready...');
       }
-    } catch {}
+      const installPromise = Ctor.install({ langs: [lang], processLocally: true, quality });
+      let installed;
+      if (Number(options.installTimeoutMs) > 0) {
+        let timer = null;
+        try {
+          installed = await Promise.race([
+            installPromise,
+            new Promise((_, reject) => {
+              timer = setTimeout(
+                () => reject(new Error('On-device speech model download timed out.')),
+                Number(options.installTimeoutMs)
+              );
+            }),
+          ]);
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      } else {
+        installed = await installPromise;
+      }
+      if (!installed) {
+        throw new Error(
+          `On-device speech model is unavailable for ${lang} (quality: ${quality}). Switch Recognition Engine to Browser Default or check edge://components.`
+        );
+      }
+      return;
+    }
+
+    if (typeof Ctor.available === 'function') {
+      const avail = await Ctor.available({ langs: [lang], processLocally: true, quality });
+      if (avail === 'unavailable') {
+        throw new Error(`On-device speech recognition is unavailable for ${lang}.`);
+      }
+    }
+  }
+
+  async function checkPromptAudioAvailability(options = {}, win = root) {
+    const LM = options.LanguageModel || win?.LanguageModel;
+    if (!LM || typeof LM.create !== 'function') {
+      return { supported: false, status: 'unavailable', reason: 'LanguageModel API unavailable' };
+    }
+    if (typeof LM.availability !== 'function') {
+      return { supported: true, status: 'available' };
+    }
+    try {
+      const status = String((await LM.availability(PROMPT_AUDIO_SESSION_OPTIONS)) || 'unavailable');
+      return {
+        supported: status !== 'unavailable',
+        status,
+      };
+    } catch (err) {
+      return {
+        supported: false,
+        status: 'unavailable',
+        reason: err?.message || String(err),
+      };
+    }
   }
   async function installSpeechModel(options = {}, win = root) {
     const Ctor = getSpeechRecognitionCtor(win);
@@ -197,7 +254,19 @@
       throw new DOMException('Aborted', 'AbortError');
     }
 
-    await ensureSpeechModelReady({ lang, processLocally, quality, SpeechRecognition: Ctor, onStatus: options.onStatus }, win);
+    if (!options.skipModelReadyCheck) {
+      await ensureSpeechModelReady(
+        {
+          lang,
+          processLocally,
+          quality,
+          SpeechRecognition: Ctor,
+          onStatus: options.onStatus,
+          installTimeoutMs: options.installTimeoutMs,
+        },
+        win
+      );
+    }
 
     if (signal?.aborted) {
       throw new DOMException('Aborted', 'AbortError');
@@ -404,10 +473,15 @@
     if (!LM || typeof LM.create !== 'function') {
       throw new Error('Prompt API (LanguageModel) is not available in this browser.');
     }
+    const audioAvailability = await checkPromptAudioAvailability({ LanguageModel: LM }, win);
+    if (!audioAvailability.supported) {
+      throw new Error(
+        'Audio input (expectedInputs: [{ type: "audio" }]) is not supported by the active on-device LanguageModel (text/image only). Use Section 2 On-Device Speech Recognition to transcribe audio.'
+      );
+    }
     const signal = options.signal || null;
     const createOpts = {
-      expectedInputs: [{ type: 'text', languages: ['en'] }, { type: 'audio' }],
-      expectedOutputs: [{ type: 'text', languages: ['en'] }],
+      ...PROMPT_AUDIO_SESSION_OPTIONS,
     };
     if (signal) createOpts.signal = signal;
 
@@ -461,6 +535,7 @@
     SPEECH_SAMPLES,
     computeWordAccuracy,
     checkSpeechAvailability,
+    checkPromptAudioAvailability,
     ensureSpeechModelReady,
     installSpeechModel,
     decodeAudioSourceToBuffer,

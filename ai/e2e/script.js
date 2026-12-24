@@ -1331,15 +1331,29 @@ class E2EPlayground {
             const sampleKey = $('e2eSpeechSample')?.value || 'overview';
             const sampleFile = sampleKey === 'meeting' ? '../speech/sample-meeting.mp3' : '../speech/sample-en.mp3';
             const source = this.customSpeechFile || sampleFile;
+            const hasSpeechRecognition = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+            if (hasSpeechRecognition && typeof helper.ensureSpeechModelReady === 'function') {
+                await helper.ensureSpeechModelReady(
+                    {
+                        lang: 'en-US',
+                        processLocally: true,
+                        quality: 'command',
+                        onStatus: (msg) => setTextIfPresent('e2eSpeechStatus', msg),
+                    },
+                    window
+                );
+            }
+            setTextIfPresent('e2eSpeechStatus', 'Decoding MP3…');
             const audioBuffer = await helper.decodeAudioSourceToBuffer(source);
 
             let transcript = '';
-            if (window.SpeechRecognition || window.webkitSpeechRecognition) {
+            if (hasSpeechRecognition) {
                 setTextIfPresent('e2eSpeechStatus', 'Transcribing MP3…');
                 const res = await helper.transcribeAudioBufferWithSpeechRecognition(audioBuffer, {
                     lang: 'en-US',
                     processLocally: true,
                     quality: 'command',
+                    skipModelReadyCheck: true,
                     onProgress: (p) => {
                         if ($('inputText') && p.combined) {
                             $('inputText').value = p.combined;

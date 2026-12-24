@@ -95,3 +95,257 @@ test('transcribeAudioBufferWithSpeechRecognition streams MediaStreamTrack and co
   assert.equal(res.transcript, 'Microsoft Edge runs speech recognition');
   assert.ok(res.totalMs >= 1);
 });
+
+test('ensureSpeechModelReady invokes install() directly without pre-awaiting available() and surfaces install failures', async () => {
+  const callOrder = [];
+
+  class InstallableSpeechRecognition {
+    static async available() {
+      callOrder.push('available');
+      return 'downloadable';
+    }
+    static async install(opts) {
+      callOrder.push('install');
+      assert.deepEqual(opts, { langs: ['en-US'], processLocally: true, quality: 'command' });
+      return true;
+    }
+  }
+
+  await speech.ensureSpeechModelReady(
+    { lang: 'en-US', processLocally: true, quality: 'command' },
+    { SpeechRecognition: InstallableSpeechRecognition }
+  );
+  assert.deepEqual(callOrder, ['install']);
+
+  class UnavailableSpeechRecognition {
+    static async install() {
+      return false;
+    }
+  }
+
+  await assert.rejects(
+    () =>
+      speech.ensureSpeechModelReady(
+        { lang: 'en-US', processLocally: true, quality: 'command' },
+        { SpeechRecognition: UnavailableSpeechRecognition }
+      ),
+    /unavailable/i
+  );
+});
+
+test('checkPromptAudioAvailability and analyzeAudioBufferWithPromptApi report unsupported audio input clearly when text model is available', async () => {
+  let createCalled = false;
+  const TextOnlyLanguageModel = {
+    async availability(opts) {
+      const wantsAudio = opts?.expectedInputs?.some(i => i.type === 'audio');
+      return wantsAudio ? 'unavailable' : 'available';
+    },
+    async create() {
+      createCalled = true;
+      throw new Error('The model attempted to be session-created is not available.');
+    },
+  };
+
+  const status = await speech.checkPromptAudioAvailability({}, { LanguageModel: TextOnlyLanguageModel });
+  assert.equal(status.supported, false);
+  assert.equal(status.status, 'unavailable');
+
+  await assert.rejects(
+    () =>
+      speech.analyzeAudioBufferWithPromptApi(
+        { duration: 1.0, sampleRate: 16000 },
+        'Transcribe this.',
+        { LanguageModel: TextOnlyLanguageModel }
+      ),
+    /audio input.*not supported/i
+  );
+  assert.equal(createCalled, false);
+});
+
+test('SpeechDemoApp disables Prompt audio button on text/image-only models and installs speech model before live mic', async () => {
+  const vm = require('node:vm');
+  const elements = new Map();
+  const events = [];
+
+  const getEl = id => {
+    if (!elements.has(id)) {
+      const defaults = {
+        speechLang: 'en-US',
+        speechMode: 'local',
+        speechQuality: 'command',
+      };
+      elements.set(id, {
+        id,
+        value: defaults[id] ?? '',
+        checked: false,
+        disabled: false,
+        textContent: '',
+        innerHTML: '',
+        style: { display: '' },
+        className: '',
+        handlers: {},
+        classList: { toggle() {}, remove() {}, add() {} },
+        addEventListener(type, fn) {
+          this.handlers[type] = fn;
+        },
+        appendChild() {},
+      });
+    }
+    return elements.get(id);
+  };
+
+  class MicSpeechRecognition {
+    static async available() {
+      return 'available';
+    }
+    static async install() {
+      events.push('install');
+      return true;
+    }
+    start() {
+      events.push('mic-start');
+    }
+    stop() {
+      events.push('mic-stop');
+    }
+  }
+
+  const ctx = vm.createContext({
+    SpeechAudioHelper: speech,
+    SpeechRecognition: MicSpeechRecognition,
+    LanguageModel: {
+      async availability(opts) {
+        return opts?.expectedInputs?.some(i => i.type === 'audio') ? 'unavailable' : 'available';
+      },
+      async create() {
+        throw new Error('unexpected create');
+      },
+    },
+    document: {
+      readyState: 'complete',
+      getElementById: getEl,
+      querySelectorAll() {
+        return [];
+      },
+      addEventListener() {},
+    },
+    performance: { now: () => 0 },
+    AbortController,
+  });
+  ctx.window = ctx;
+
+  const scriptSrc = fs.readFileSync(path.join(__dirname, 'script.js'), 'utf8');
+  vm.runInContext(scriptSrc, ctx);
+  await new Promise(r => setImmediate(r));
+
+  assert.equal(getEl('runPromptAudioBtn').disabled, true);
+  assert.match(getEl('promptAudioStats').textContent, /unsupported/i);
+  assert.match(getEl('promptAudioOutput').textContent, /text\/image inputs only/i);
+
+  await getEl('liveMicBtn').handlers.click();
+  assert.deepEqual(events, ['install', 'mic-start']);
+});
+
+test('SpeechDemoApp cancels pending live-mic install on Stop and preserves Prompt audio run metrics', async () => {
+  const vm = require('node:vm');
+  const elements = new Map();
+  let resolveInstall = null;
+  let micStarted = false;
+
+  const getEl = id => {
+    if (!elements.has(id)) {
+      const defaults = {
+        speechLang: 'en-US',
+        speechMode: 'local',
+        speechQuality: 'command',
+        audioPromptInput: 'Summarize audio.',
+      };
+      elements.set(id, {
+        id,
+        value: defaults[id] ?? '',
+        checked: false,
+        disabled: false,
+        textContent: '',
+        innerHTML: '',
+        style: { display: '' },
+        className: '',
+        handlers: {},
+        classList: { toggle() {}, remove() {}, add() {} },
+        addEventListener(type, fn) {
+          this.handlers[type] = fn;
+        },
+        appendChild() {},
+      });
+    }
+    return elements.get(id);
+  };
+
+  class DeferredSpeechRecognition {
+    static async available() {
+      return 'downloadable';
+    }
+    static install() {
+      return new Promise(resolve => {
+        resolveInstall = resolve;
+      });
+    }
+    start() {
+      micStarted = true;
+    }
+    stop() {}
+  }
+
+  const audioHelper = Object.create(speech);
+  audioHelper.decodeAudioSourceToBuffer = async () => ({ duration: 2.0, sampleRate: 16000 });
+
+  const ctx = vm.createContext({
+    SpeechAudioHelper: audioHelper,
+    SpeechRecognition: DeferredSpeechRecognition,
+    LanguageModel: {
+      async availability() {
+        return 'available';
+      },
+      async create() {
+        return {
+          destroy() {},
+          async *promptStreaming() {
+            yield 'Audio summary.';
+          },
+        };
+      },
+    },
+    document: {
+      readyState: 'complete',
+      getElementById: getEl,
+      querySelectorAll() {
+        return [];
+      },
+      addEventListener() {},
+    },
+    performance: { now: () => 42 },
+    AbortController,
+  });
+  ctx.window = ctx;
+
+  const scriptSrc = fs.readFileSync(path.join(__dirname, 'script.js'), 'utf8');
+  vm.runInContext(scriptSrc, ctx);
+  await new Promise(r => setImmediate(r));
+
+  // Start live mic while install is pending, click Stop, then resolve install: mic must not start.
+  const micPromise = getEl('liveMicBtn').handlers.click();
+  getEl('stopSpeechBtn').handlers.click();
+  resolveInstall(true);
+  await micPromise;
+  assert.equal(micStarted, false);
+  assert.equal(getEl('speechRunStatus').textContent, 'Stopped');
+  assert.equal(getEl('liveMicBtn').disabled, false);
+
+  // Prompt audio completion keeps TTFT / Total stats instead of overwriting with availability text.
+  await getEl('runPromptAudioBtn').handlers.click();
+  assert.match(getEl('promptAudioStats').textContent, /^TTFT \d+ ms · Total \d+ ms$/);
+  assert.equal(getEl('promptAudioOutput').textContent, 'Audio summary.');
+  assert.equal(getEl('runPromptAudioBtn').disabled, false);
+});
+
+
+
