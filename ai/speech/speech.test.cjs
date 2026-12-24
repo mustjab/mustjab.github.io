@@ -162,10 +162,11 @@ test('checkPromptAudioAvailability and analyzeAudioBufferWithPromptApi report un
   assert.equal(createCalled, false);
 });
 
-test('SpeechDemoApp disables Prompt audio button on text/image-only models and installs speech model before live mic', async () => {
+test('SpeechDemoApp enables Whisper -> LanguageModel analysis on text/image models, auto-transcribes when needed, and installs speech model before live mic', async () => {
   const vm = require('node:vm');
   const elements = new Map();
   const events = [];
+  let receivedPrompt = '';
 
   const getEl = id => {
     if (!elements.has(id)) {
@@ -173,6 +174,7 @@ test('SpeechDemoApp disables Prompt audio button on text/image-only models and i
         speechLang: 'en-US',
         speechMode: 'local',
         speechQuality: 'command',
+        audioPromptInput: 'Summarize key takeaway.',
       };
       elements.set(id, {
         id,
@@ -210,15 +212,40 @@ test('SpeechDemoApp disables Prompt audio button on text/image-only models and i
     }
   }
 
+  const audioHelper = Object.create(speech);
+  audioHelper.decodeAudioSourceToBuffer = async () => {
+    events.push('decode');
+    return { duration: 2.0, sampleRate: 16000 };
+  };
+  audioHelper.transcribeAudioBufferWithSpeechRecognition = async () => {
+    events.push('whisper-transcribe');
+    return {
+      transcript: 'Clear skies across Seattle reaching seventy two degrees.',
+      finalTranscript: 'Clear skies across Seattle reaching seventy two degrees.',
+      firstResultMs: 40,
+      totalMs: 120,
+      durationSec: 2.0,
+      rtf: 0.06,
+    };
+  };
+
   const ctx = vm.createContext({
-    SpeechAudioHelper: speech,
+    SpeechAudioHelper: audioHelper,
     SpeechRecognition: MicSpeechRecognition,
     LanguageModel: {
       async availability(opts) {
         return opts?.expectedInputs?.some(i => i.type === 'audio') ? 'unavailable' : 'available';
       },
-      async create() {
-        throw new Error('unexpected create');
+      async create(opts) {
+        assert.equal(opts.expectedInputs.some(i => i.type === 'audio'), false);
+        return {
+          destroy() {},
+          async *promptStreaming(input) {
+            events.push('prompt-stream');
+            receivedPrompt = input;
+            yield '- Sunny Seattle weekend (72°F)';
+          },
+        };
       },
     },
     document: {
@@ -229,7 +256,7 @@ test('SpeechDemoApp disables Prompt audio button on text/image-only models and i
       },
       addEventListener() {},
     },
-    performance: { now: () => 0 },
+    performance: { now: () => 10 },
     AbortController,
   });
   ctx.window = ctx;
@@ -238,10 +265,29 @@ test('SpeechDemoApp disables Prompt audio button on text/image-only models and i
   vm.runInContext(scriptSrc, ctx);
   await new Promise(r => setImmediate(r));
 
-  assert.equal(getEl('runPromptAudioBtn').disabled, true);
-  assert.match(getEl('promptAudioStats').textContent, /unsupported/i);
-  assert.match(getEl('promptAudioOutput').textContent, /text\/image inputs only/i);
+  assert.equal(getEl('runPromptAudioBtn').disabled, false);
+  assert.equal(getEl('promptAudioStats').textContent, 'Prompt API ready');
 
+  // First click auto-transcribes via Whisper and then streams LanguageModel on the transcript.
+  await getEl('runPromptAudioBtn').handlers.click();
+  assert.deepEqual(events, ['install', 'decode', 'whisper-transcribe', 'prompt-stream']);
+  assert.match(receivedPrompt, /Clear skies across Seattle reaching seventy two degrees\./);
+  assert.equal(getEl('promptAudioOutput').textContent, '- Sunny Seattle weekend (72°F)');
+  assert.match(getEl('promptAudioStats').textContent, /^TTFT \d+ ms · Total \d+ ms$/);
+
+  // Second click on the same audio preset reuses Section 2's transcript without re-transcribing.
+  events.length = 0;
+  await getEl('runPromptAudioBtn').handlers.click();
+  assert.deepEqual(events, ['prompt-stream']);
+
+  // Changing recognition language invalidates the cached transcript and re-transcribes.
+  events.length = 0;
+  getEl('speechLang').value = 'fr-FR';
+  getEl('speechLang').handlers.change();
+  await getEl('runPromptAudioBtn').handlers.click();
+  assert.deepEqual(events, ['install', 'decode', 'whisper-transcribe', 'prompt-stream']);
+
+  events.length = 0;
   await getEl('liveMicBtn').handlers.click();
   assert.deepEqual(events, ['install', 'mic-start']);
 });
@@ -340,8 +386,18 @@ test('SpeechDemoApp cancels pending live-mic install on Stop and preserves Promp
   assert.equal(getEl('speechRunStatus').textContent, 'Stopped');
   assert.equal(getEl('liveMicBtn').disabled, false);
 
-  // Prompt audio completion keeps TTFT / Total stats instead of overwriting with availability text.
-  await getEl('runPromptAudioBtn').handlers.click();
+  // Prompt analysis reuses an existing transcript (or transcribes first) and keeps TTFT / Total stats.
+  audioHelper.transcribeAudioBufferWithSpeechRecognition = async () => ({
+    transcript: 'Sample transcript for analysis.',
+    finalTranscript: 'Sample transcript for analysis.',
+    firstResultMs: 10,
+    totalMs: 25,
+    durationSec: 2.0,
+    rtf: 0.01,
+  });
+  const promptRun = getEl('runPromptAudioBtn').handlers.click();
+  resolveInstall(true);
+  await promptRun;
   assert.match(getEl('promptAudioStats').textContent, /^TTFT \d+ ms · Total \d+ ms$/);
   assert.equal(getEl('promptAudioOutput').textContent, 'Audio summary.');
   assert.equal(getEl('runPromptAudioBtn').disabled, false);

@@ -125,27 +125,27 @@
       </section>
 
       <section class="card">
-        <h2>3. Prompt API Multimodal Audio (LanguageModel expectedInputs: audio)</h2>
+        <h2>3. Analyze Transcript with Prompt API (Whisper &rarr; LanguageModel)</h2>
         <div class="speech-options-grid">
           <div class="form-group" style="grid-column: 1 / -1;">
-            <label for="audioPromptInput">Audio Instruction for LanguageModel</label>
-            <input type="text" id="audioPromptInput" value="Transcribe this audio clip verbatim, then summarize the key takeaway in one bullet.">
+            <label for="audioPromptInput">Instruction for LanguageModel</label>
+            <input type="text" id="audioPromptInput" value="Summarize the key takeaway in one bullet and list any numbers, dates, or action items.">
           </div>
         </div>
         <div class="action-bar">
-          <button type="button" class="btn btn-primary" id="runPromptAudioBtn">Analyze Selected Audio with Prompt API</button>
+          <button type="button" class="btn btn-primary" id="runPromptAudioBtn">Analyze Audio with Prompt API</button>
           <button type="button" class="btn btn-secondary" id="stopPromptAudioBtn" disabled>Stop</button>
         </div>
         <div class="output-header-row">
-          <span>LanguageModel Audio Output</span>
+          <span>LanguageModel Output</span>
           <span id="promptAudioStats">Idle</span>
         </div>
-        <div class="transcript-box" id="promptAudioOutput" aria-live="polite">Ready to pass decoded MP3 AudioBuffer directly to LanguageModel.promptStreaming().</div>
+        <div class="transcript-box" id="promptAudioOutput" aria-live="polite">Click "Analyze Audio with Prompt API" to transcribe the selected audio via On-Device Speech (or reuse Section 2's transcript) and analyze it with LanguageModel.</div>
       </section>
     </main>
 
     <footer>
-      <p>Built with Microsoft Edge On-Device Speech Recognition &amp; Multimodal Prompt API | <a href="../e2e/">Try MP3 in End-to-End Pipeline</a></p>
+      <p>Built with Microsoft Edge On-Device Speech Recognition &amp; Prompt API | <a href="../e2e/">Try MP3 in End-to-End Pipeline</a></p>
     </footer>
   </div>
 

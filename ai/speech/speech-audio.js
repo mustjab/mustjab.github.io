@@ -97,6 +97,11 @@
     return { supported: true, onDeviceSupported: false, status: 'browser-default' };
   }
 
+  const PROMPT_TEXT_SESSION_OPTIONS = {
+    expectedInputs: [{ type: 'text', languages: ['en'] }],
+    expectedOutputs: [{ type: 'text', languages: ['en'] }],
+  };
+
   const PROMPT_AUDIO_SESSION_OPTIONS = {
     expectedInputs: [{ type: 'text', languages: ['en'] }, { type: 'audio' }],
     expectedOutputs: [{ type: 'text', languages: ['en'] }],
@@ -154,6 +159,29 @@
       if (avail === 'unavailable') {
         throw new Error(`On-device speech recognition is unavailable for ${lang}.`);
       }
+    }
+  }
+
+  async function checkPromptTextAvailability(options = {}, win = root) {
+    const LM = options.LanguageModel || win?.LanguageModel;
+    if (!LM || typeof LM.create !== 'function') {
+      return { supported: false, status: 'unavailable', reason: 'LanguageModel API unavailable' };
+    }
+    if (typeof LM.availability !== 'function') {
+      return { supported: true, status: 'available' };
+    }
+    try {
+      const status = String((await LM.availability(PROMPT_TEXT_SESSION_OPTIONS)) || 'unavailable');
+      return {
+        supported: status !== 'unavailable',
+        status,
+      };
+    } catch (err) {
+      return {
+        supported: false,
+        status: 'unavailable',
+        reason: err?.message || String(err),
+      };
     }
   }
 
@@ -531,15 +559,79 @@
     }
   }
 
+  async function analyzeTranscriptWithPromptApi(transcript, promptText, options = {}) {
+    const win = options.window || root;
+    const LM = options.LanguageModel || win?.LanguageModel;
+    if (!LM || typeof LM.create !== 'function') {
+      throw new Error('Prompt API (LanguageModel) is not available in this browser.');
+    }
+    const trimmedTranscript = String(transcript || '').trim();
+    if (!trimmedTranscript) {
+      throw new Error('No speech transcript available to analyze.');
+    }
+    const textAvailability = await checkPromptTextAvailability({ LanguageModel: LM }, win);
+    if (!textAvailability.supported) {
+      throw new Error('Prompt API (LanguageModel) is unavailable on this device.');
+    }
+    const signal = options.signal || null;
+    const createOpts = {
+      ...PROMPT_TEXT_SESSION_OPTIONS,
+    };
+    if (signal) createOpts.signal = signal;
+
+    const instruction =
+      String(promptText || '').trim() ||
+      'Summarize the key takeaway in one bullet and list any numbers, dates, or action items.';
+    const fullPrompt = `${instruction}\n\nTranscript:\n${trimmedTranscript}`;
+
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const session = await LM.create(createOpts);
+    let ttftMs = null;
+    let output = '';
+    try {
+      if (typeof session.promptStreaming === 'function') {
+        const stream = session.promptStreaming(fullPrompt, signal ? { signal } : undefined);
+        for await (const chunk of stream) {
+          const text = String(chunk || '');
+          if (!text) continue;
+          if (ttftMs === null) {
+            const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+            ttftMs = Math.max(1, Math.round(now - t0));
+          }
+          output += text;
+          if (typeof options.onChunk === 'function') {
+            options.onChunk(output, text);
+          }
+        }
+      } else {
+        output = String((await session.prompt(fullPrompt, signal ? { signal } : undefined)) || '');
+        const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        ttftMs = Math.max(1, Math.round(now - t0));
+      }
+      const end = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      return {
+        output: output.trim(),
+        ttftMs: ttftMs ?? Math.max(1, Math.round(end - t0)),
+        totalMs: Math.max(1, Math.round(end - t0)),
+      };
+    } finally {
+      try {
+        session.destroy?.();
+      } catch {}
+    }
+  }
+
   const api = {
     SPEECH_SAMPLES,
     computeWordAccuracy,
     checkSpeechAvailability,
+    checkPromptTextAvailability,
     checkPromptAudioAvailability,
     ensureSpeechModelReady,
     installSpeechModel,
     decodeAudioSourceToBuffer,
     transcribeAudioBufferWithSpeechRecognition,
+    analyzeTranscriptWithPromptApi,
     analyzeAudioBufferWithPromptApi,
   };
 

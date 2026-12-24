@@ -10,10 +10,13 @@
       this.selectedSampleKey = 'overview';
       this.customFile = null;
       this.speechAbort = null;
+      this.speechRunId = 0;
       this.micRecognition = null;
       this.promptAbort = null;
-      this.promptAudioSupported = true;
+      this.promptRunId = 0;
+      this.promptTextSupported = true;
       this.lastTranscript = '';
+      this.lastTranscriptSourceKey = null;
       this.init();
     }
 
@@ -27,9 +30,18 @@
         if (file) this.selectCustomFile(file);
       });
 
-      $('speechLang')?.addEventListener('change', () => this.refreshAvailability());
-      $('speechMode')?.addEventListener('change', () => this.refreshAvailability());
-      $('speechQuality')?.addEventListener('change', () => this.refreshAvailability());
+      $('speechLang')?.addEventListener('change', () => {
+        this.invalidateCachedTranscript();
+        this.refreshAvailability();
+      });
+      $('speechMode')?.addEventListener('change', () => {
+        this.invalidateCachedTranscript();
+        this.refreshAvailability();
+      });
+      $('speechQuality')?.addEventListener('change', () => {
+        this.invalidateCachedTranscript();
+        this.refreshAvailability();
+      });
 
       $('installModelBtn')?.addEventListener('click', () => this.handleInstallModel());
       $('transcribeMp3Btn')?.addEventListener('click', () => this.transcribeSelectedAudio());
@@ -40,17 +52,41 @@
       });
 
       $('runPromptAudioBtn')?.addEventListener('click', () => this.runPromptAudio());
-      $('stopPromptAudioBtn')?.addEventListener('click', () => this.promptAbort?.abort());
+      $('stopPromptAudioBtn')?.addEventListener('click', () => {
+        const controller = this.promptAbort;
+        if (controller) {
+          controller.abort();
+          if (this.speechAbort === controller) {
+            this.stopSpeech();
+          }
+        }
+      });
 
       this.refreshAvailability();
-      this.refreshPromptAudioAvailability();
+      this.refreshPromptAvailability();
+    }
+
+    invalidateCachedTranscript() {
+      this.lastTranscript = '';
+      this.lastTranscriptSourceKey = null;
+      if ($('copyTranscriptBtn')) $('copyTranscriptBtn').disabled = true;
+    }
+
+    getCurrentSourceKey(opts = this.getSpeechOptions()) {
+      const base = this.customFile
+        ? `custom:${this.customFile.name}:${this.customFile.size}:${this.customFile.lastModified}`
+        : `preset:${this.selectedSampleKey || 'overview'}`;
+      return `${base}|${opts.lang}|${opts.processLocally}|${opts.quality}`;
     }
 
     selectPreset(key) {
       const sample = helper.SPEECH_SAMPLES[key];
       if (!sample) return;
+      this.stopSpeech();
+      this.promptAbort?.abort();
       this.selectedSampleKey = key;
       this.customFile = null;
+      this.invalidateCachedTranscript();
       document.querySelectorAll('.preset-pill').forEach(btn => {
         btn.classList.toggle('is-selected', btn.dataset.sample === key);
       });
@@ -61,8 +97,11 @@
     }
 
     selectCustomFile(file) {
+      this.stopSpeech();
+      this.promptAbort?.abort();
       this.customFile = file;
       this.selectedSampleKey = null;
+      this.invalidateCachedTranscript();
       document.querySelectorAll('.preset-pill').forEach(btn => btn.classList.remove('is-selected'));
       if ($('activeSourceLabel')) $('activeSourceLabel').textContent = file.name;
       if ($('audioPreview')) $('audioPreview').src = URL.createObjectURL(file);
@@ -111,29 +150,29 @@
       }
     }
 
-    async refreshPromptAudioAvailability() {
-      if (typeof helper.checkPromptAudioAvailability !== 'function') return;
+    async refreshPromptAvailability() {
+      if (typeof helper.checkPromptTextAvailability !== 'function') return;
       const runBtn = $('runPromptAudioBtn');
       const stats = $('promptAudioStats');
       const output = $('promptAudioOutput');
       if (runBtn) runBtn.disabled = true;
-      const res = await helper.checkPromptAudioAvailability({}, window);
-      this.promptAudioSupported = Boolean(res.supported);
+      const res = await helper.checkPromptTextAvailability({}, window);
+      this.promptTextSupported = Boolean(res.supported);
       if (this.promptAbort) {
         return;
       }
       if (!res.supported) {
         if (runBtn) runBtn.disabled = true;
-        if (stats) stats.textContent = 'Audio input unsupported by current model';
+        if (stats) stats.textContent = 'Prompt API unavailable';
         if (output) {
           output.textContent =
-            'The active on-device LanguageModel supports text/image inputs only and does not advertise audio input capability (expectedInputs: [{ type: "audio" }]). Use Section 2 above (On-Device Web Speech) to transcribe audio.';
+            'Prompt API (LanguageModel) is unavailable in this browser or device configuration.';
         }
         return;
       }
       if (runBtn) runBtn.disabled = false;
       if (stats) {
-        stats.textContent = res.status === 'available' ? 'Audio input ready' : `Model ${res.status}`;
+        stats.textContent = res.status === 'available' ? 'Prompt API ready' : `Model ${res.status}`;
       }
     }
 
@@ -155,11 +194,11 @@
       }
     }
 
-    async loadSelectedAudioBuffer() {
-      if (this.customFile) {
-        return helper.decodeAudioSourceToBuffer(this.customFile, { window });
+    async loadSelectedAudioBuffer(customFile = this.customFile, sampleKey = this.selectedSampleKey) {
+      if (customFile) {
+        return helper.decodeAudioSourceToBuffer(customFile, { window });
       }
-      const sample = helper.SPEECH_SAMPLES[this.selectedSampleKey || 'overview'];
+      const sample = helper.SPEECH_SAMPLES[sampleKey || 'overview'];
       return helper.decodeAudioSourceToBuffer(`./${sample.file}`, { window });
     }
 
@@ -170,8 +209,93 @@
       if ($('speechRunStatus') && statusMsg) $('speechRunStatus').textContent = statusMsg;
     }
 
+    async runTranscriptionPass(signal, runId) {
+      const opts = this.getSpeechOptions();
+      const capturedCustomFile = this.customFile;
+      const capturedSampleKey = this.selectedSampleKey;
+      const sourceKey = this.getCurrentSourceKey(opts);
+      const isCurrent = () => !signal.aborted && this.speechRunId === runId;
+
+      // Run model readiness/install immediately while transient user activation is active.
+      await helper.ensureSpeechModelReady(
+        {
+          ...opts,
+          onStatus: msg => {
+            if (isCurrent() && $('speechRunStatus')) $('speechRunStatus').textContent = msg;
+          },
+        },
+        window
+      );
+      if (!isCurrent()) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
+      this.refreshAvailability();
+      if ($('speechRunStatus')) $('speechRunStatus').textContent = 'Decoding MP3...';
+      const audioBuffer = await this.loadSelectedAudioBuffer(capturedCustomFile, capturedSampleKey);
+      if (!isCurrent()) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
+      if ($('metricDuration')) $('metricDuration').textContent = `${audioBuffer.duration.toFixed(1)}s`;
+      if ($('speechRunStatus')) $('speechRunStatus').textContent = 'Streaming MP3 into SpeechRecognition...';
+      const result = await helper.transcribeAudioBufferWithSpeechRecognition(audioBuffer, {
+        ...opts,
+        skipModelReadyCheck: true,
+        playAudio: Boolean($('playOutLoudToggle')?.checked),
+        signal,
+        onStatus: msg => {
+          if (isCurrent() && $('speechRunStatus')) $('speechRunStatus').textContent = msg;
+        },
+        onProgress: prog => {
+          if (!isCurrent()) return;
+          if ($('metricFirstMs') && prog.firstResultMs !== null) {
+            $('metricFirstMs').textContent = `${prog.firstResultMs} ms`;
+          }
+          if ($('speechTranscript')) {
+            $('speechTranscript').innerHTML = '';
+            const finalSpan = document.createElement('span');
+            finalSpan.textContent = prog.finalTranscript || '';
+            $('speechTranscript').appendChild(finalSpan);
+            if (prog.interimTranscript) {
+              const interimSpan = document.createElement('span');
+              interimSpan.className = 'transcript-interim';
+              interimSpan.textContent = (prog.finalTranscript ? ' ' : '') + prog.interimTranscript;
+              $('speechTranscript').appendChild(interimSpan);
+            }
+          }
+        },
+      });
+
+      if (!isCurrent()) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
+
+      this.lastTranscript = result.transcript;
+      this.lastTranscriptSourceKey = result.transcript ? sourceKey : null;
+      if ($('speechTranscript')) {
+        $('speechTranscript').textContent = result.transcript || '(No speech detected)';
+      }
+      if ($('copyTranscriptBtn')) $('copyTranscriptBtn').disabled = !result.transcript;
+      if ($('metricFirstMs')) {
+        $('metricFirstMs').textContent = result.firstResultMs !== null ? `${result.firstResultMs} ms` : '-';
+      }
+      if ($('metricTotalMs')) $('metricTotalMs').textContent = `${result.totalMs} ms`;
+      if ($('metricRtf')) $('metricRtf').textContent = result.rtf !== null ? `${result.rtf}x` : '-';
+
+      if (!capturedCustomFile && capturedSampleKey && helper.SPEECH_SAMPLES[capturedSampleKey]) {
+        const acc = helper.computeWordAccuracy(
+          helper.SPEECH_SAMPLES[capturedSampleKey].reference,
+          result.transcript
+        );
+        if ($('metricAccuracy')) $('metricAccuracy').textContent = `${acc.accuracyPct}%`;
+      } else if ($('metricAccuracy')) {
+        $('metricAccuracy').textContent = 'N/A';
+      }
+      return result.transcript;
+    }
+
     async transcribeSelectedAudio() {
       this.stopSpeech();
+      const runId = ++this.speechRunId;
       const abortController = new AbortController();
       this.speechAbort = abortController;
       const signal = abortController.signal;
@@ -179,78 +303,15 @@
       if ($('speechTranscript')) $('speechTranscript').textContent = '';
 
       try {
-        const opts = this.getSpeechOptions();
-        // Run model readiness/install immediately while transient user activation is active.
-        await helper.ensureSpeechModelReady(
-          {
-            ...opts,
-            onStatus: msg => {
-              if (!signal.aborted && $('speechRunStatus')) $('speechRunStatus').textContent = msg;
-            },
-          },
-          window
-        );
-        if (signal.aborted) {
-          throw new DOMException('Aborted', 'AbortError');
+        await this.runTranscriptionPass(signal, runId);
+        if (this.speechRunId === runId) {
+          this.setSpeechBusy(false, 'Done');
         }
-        this.refreshAvailability();
-        if ($('speechRunStatus')) $('speechRunStatus').textContent = 'Decoding MP3...';
-        const audioBuffer = await this.loadSelectedAudioBuffer();
-        if (signal.aborted) {
-          throw new DOMException('Aborted', 'AbortError');
-        }
-        if ($('metricDuration')) $('metricDuration').textContent = `${audioBuffer.duration.toFixed(1)}s`;
-        if ($('speechRunStatus')) $('speechRunStatus').textContent = 'Streaming MP3 into SpeechRecognition...';
-        const result = await helper.transcribeAudioBufferWithSpeechRecognition(audioBuffer, {
-          ...opts,
-          skipModelReadyCheck: true,
-          playAudio: Boolean($('playOutLoudToggle')?.checked),
-          signal,
-          onStatus: msg => {
-            if ($('speechRunStatus')) $('speechRunStatus').textContent = msg;
-          },
-          onProgress: prog => {
-            if ($('metricFirstMs') && prog.firstResultMs !== null) {
-              $('metricFirstMs').textContent = `${prog.firstResultMs} ms`;
-            }
-            if ($('speechTranscript')) {
-              $('speechTranscript').innerHTML = '';
-              const finalSpan = document.createElement('span');
-              finalSpan.textContent = prog.finalTranscript || '';
-              $('speechTranscript').appendChild(finalSpan);
-              if (prog.interimTranscript) {
-                const interimSpan = document.createElement('span');
-                interimSpan.className = 'transcript-interim';
-                interimSpan.textContent = (prog.finalTranscript ? ' ' : '') + prog.interimTranscript;
-                $('speechTranscript').appendChild(interimSpan);
-              }
-            }
-          },
-        });
-
-        this.lastTranscript = result.transcript;
-        if ($('speechTranscript')) {
-          $('speechTranscript').textContent = result.transcript || '(No speech detected)';
-        }
-        if ($('copyTranscriptBtn')) $('copyTranscriptBtn').disabled = !result.transcript;
-        if ($('metricFirstMs')) {
-          $('metricFirstMs').textContent = result.firstResultMs !== null ? `${result.firstResultMs} ms` : '-';
-        }
-        if ($('metricTotalMs')) $('metricTotalMs').textContent = `${result.totalMs} ms`;
-        if ($('metricRtf')) $('metricRtf').textContent = result.rtf !== null ? `${result.rtf}x` : '-';
-
-        if (this.selectedSampleKey && helper.SPEECH_SAMPLES[this.selectedSampleKey]) {
-          const acc = helper.computeWordAccuracy(
-            helper.SPEECH_SAMPLES[this.selectedSampleKey].reference,
-            result.transcript
-          );
-          if ($('metricAccuracy')) $('metricAccuracy').textContent = `${acc.accuracyPct}%`;
-        } else if ($('metricAccuracy')) {
-          $('metricAccuracy').textContent = 'N/A';
-        }
-        this.setSpeechBusy(false, 'Done');
       } catch (err) {
-        if (err?.name === 'AbortError') {
+        if (this.speechRunId !== runId) {
+          return;
+        }
+        if (err?.name === 'AbortError' || signal.aborted) {
           this.setSpeechBusy(false, 'Stopped');
           return;
         }
@@ -270,6 +331,7 @@
         if ($('speechTranscript')) $('speechTranscript').textContent = 'SpeechRecognition is not supported.';
         return;
       }
+      const runId = ++this.speechRunId;
       const abortController = new AbortController();
       this.speechAbort = abortController;
       const signal = abortController.signal;
@@ -280,13 +342,17 @@
           {
             ...opts,
             onStatus: msg => {
-              if (!signal.aborted && $('speechRunStatus')) $('speechRunStatus').textContent = msg;
+              if (!signal.aborted && this.speechRunId === runId && $('speechRunStatus')) {
+                $('speechRunStatus').textContent = msg;
+              }
             },
           },
           window
         );
-        if (signal.aborted) {
-          this.setSpeechBusy(false, 'Stopped');
+        if (signal.aborted || this.speechRunId !== runId) {
+          if (this.speechRunId === runId) {
+            this.setSpeechBusy(false, 'Stopped');
+          }
           return;
         }
         this.refreshAvailability();
@@ -312,6 +378,7 @@
         if ($('metricRtf')) $('metricRtf').textContent = 'Live';
 
         rec.onresult = event => {
+          if (this.speechRunId !== runId) return;
           if (firstMs === null) {
             firstMs = Math.round(performance.now() - t0);
             if ($('metricFirstMs')) $('metricFirstMs').textContent = `${firstMs} ms`;
@@ -324,17 +391,20 @@
             else interims += (interims ? ' ' : '') + r[0].transcript.trim();
           }
           this.lastTranscript = (finals + (interims ? ` ${interims}` : '')).trim();
+          this.lastTranscriptSourceKey = this.lastTranscript ? 'mic' : null;
           if ($('speechTranscript')) $('speechTranscript').textContent = this.lastTranscript;
           if ($('copyTranscriptBtn')) $('copyTranscriptBtn').disabled = !this.lastTranscript;
         };
 
         rec.onerror = e => {
+          if (this.speechRunId !== runId) return;
           if ($('speechTranscript')) $('speechTranscript').textContent = `Microphone error: ${e.error}`;
           this.micRecognition = null;
           this.setSpeechBusy(false, 'Error');
         };
 
         rec.onend = () => {
+          if (this.speechRunId !== runId) return;
           if ($('metricTotalMs')) $('metricTotalMs').textContent = `${Math.round(performance.now() - t0)} ms`;
           this.micRecognition = null;
           this.setSpeechBusy(false, 'Done');
@@ -343,6 +413,9 @@
         rec.start();
       } catch (err) {
         this.micRecognition = null;
+        if (this.speechRunId !== runId) {
+          return;
+        }
         if (err?.name === 'AbortError' || signal.aborted) {
           this.setSpeechBusy(false, 'Stopped');
           return;
@@ -371,37 +444,95 @@
 
     async runPromptAudio() {
       if (this.promptAbort) this.promptAbort.abort();
-      this.promptAbort = new AbortController();
+      const promptId = ++this.promptRunId;
+      const abortController = new AbortController();
+      this.promptAbort = abortController;
+      const signal = abortController.signal;
       if ($('runPromptAudioBtn')) $('runPromptAudioBtn').disabled = true;
       if ($('stopPromptAudioBtn')) $('stopPromptAudioBtn').disabled = false;
-      if ($('promptAudioStats')) $('promptAudioStats').textContent = 'Decoding MP3 & invoking LanguageModel...';
       if ($('promptAudioOutput')) $('promptAudioOutput').textContent = '';
 
+      let speechRunId = 0;
       try {
-        const audioBuffer = await this.loadSelectedAudioBuffer();
-        const promptText = $('audioPromptInput')?.value || 'Transcribe this audio clip verbatim.';
-        const res = await helper.analyzeAudioBufferWithPromptApi(audioBuffer, promptText, {
+        const currentSourceKey = this.getCurrentSourceKey();
+        const canReuseTranscript =
+          Boolean(this.lastTranscript) &&
+          (this.lastTranscriptSourceKey === currentSourceKey || this.lastTranscriptSourceKey === 'mic');
+
+        let transcript = this.lastTranscript;
+        if (!canReuseTranscript) {
+          this.stopSpeech();
+          speechRunId = ++this.speechRunId;
+          this.speechAbort = abortController;
+          this.setSpeechBusy(true, 'Transcribing audio...');
+          if ($('speechTranscript')) $('speechTranscript').textContent = '';
+          if ($('promptAudioStats')) {
+            $('promptAudioStats').textContent = 'Step 1/2: Transcribing audio with On-Device Speech...';
+          }
+          transcript = await this.runTranscriptionPass(signal, speechRunId);
+          if (this.speechRunId === speechRunId) {
+            this.setSpeechBusy(false, 'Done');
+          }
+          if (this.speechAbort === abortController) {
+            this.speechAbort = null;
+          }
+          speechRunId = 0;
+        }
+
+        if (signal.aborted || this.promptRunId !== promptId) {
+          throw new DOMException('Aborted', 'AbortError');
+        }
+        if (!transcript) {
+          throw new Error('No speech transcript was detected in the selected audio.');
+        }
+
+        if ($('promptAudioStats')) {
+          $('promptAudioStats').textContent = canReuseTranscript
+            ? 'Analyzing transcript with LanguageModel...'
+            : 'Step 2/2: Analyzing transcript with LanguageModel...';
+        }
+        const promptText =
+          $('audioPromptInput')?.value ||
+          'Summarize the key takeaway in one bullet and list any numbers, dates, or action items.';
+        const res = await helper.analyzeTranscriptWithPromptApi(transcript, promptText, {
           window,
-          signal: this.promptAbort.signal,
+          signal,
           onChunk: partial => {
-            if ($('promptAudioOutput')) $('promptAudioOutput').textContent = partial;
+            if (this.promptRunId === promptId && $('promptAudioOutput')) {
+              $('promptAudioOutput').textContent = partial;
+            }
           },
         });
+        if (this.promptRunId !== promptId) return;
         if ($('promptAudioOutput')) $('promptAudioOutput').textContent = res.output || '(Empty response)';
         if ($('promptAudioStats')) {
           $('promptAudioStats').textContent = `TTFT ${res.ttftMs} ms · Total ${res.totalMs} ms`;
         }
       } catch (err) {
-        if (err?.name === 'AbortError') {
+        if (speechRunId && this.speechRunId === speechRunId) {
+          if (err?.name === 'AbortError' || signal.aborted) {
+            this.setSpeechBusy(false, 'Stopped');
+          } else {
+            if ($('speechTranscript')) $('speechTranscript').textContent = `Error: ${err.message || err}`;
+            this.setSpeechBusy(false, 'Error');
+          }
+        }
+        if (this.promptRunId !== promptId) return;
+        if (err?.name === 'AbortError' || signal.aborted) {
           if ($('promptAudioStats')) $('promptAudioStats').textContent = 'Stopped';
         } else {
           if ($('promptAudioOutput')) $('promptAudioOutput').textContent = `Error: ${err.message || err}`;
           if ($('promptAudioStats')) $('promptAudioStats').textContent = 'Unavailable / Error';
         }
       } finally {
-        this.promptAbort = null;
-        if ($('runPromptAudioBtn')) $('runPromptAudioBtn').disabled = !this.promptAudioSupported;
-        if ($('stopPromptAudioBtn')) $('stopPromptAudioBtn').disabled = true;
+        if (this.speechAbort === abortController) {
+          this.speechAbort = null;
+        }
+        if (this.promptAbort === abortController) {
+          this.promptAbort = null;
+          if ($('runPromptAudioBtn')) $('runPromptAudioBtn').disabled = !this.promptTextSupported;
+          if ($('stopPromptAudioBtn')) $('stopPromptAudioBtn').disabled = true;
+        }
       }
     }
   }
